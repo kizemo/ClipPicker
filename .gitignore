@@ -46,3 +46,9 @@ scripts/fixtures/*
 .DS_Store
 Thumbs.db
 node_modules/
+
+# ---- 发布过程的本机中间产物（不入库）----
+homepage-assets/
+release-verify/
+homepage-readme.md
+release-notes-*.md
