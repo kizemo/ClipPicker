@@ -1,0 +1,18 @@
+/*
+ * bridge.html —— 扩展域的隐藏 iframe
+ *
+ * 为什么需要它：Blob URL 是在「创建它的源」下生效的。content script 在页面里建的 blob: URL，
+ * 扩展的 chrome.downloads 拿不到（跨源 + 页面可能随时被关闭）。
+ * 所以让 content script 把合并好的字节**零拷贝转移**给这个扩展域 iframe，
+ * 由它在扩展域里建 Blob -> objectURL -> chrome.downloads.download。
+ */
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>XG 下载桥</title>
+</head>
+<body>
+  <script src="bridge.js"></script>
+</body>
+</html>

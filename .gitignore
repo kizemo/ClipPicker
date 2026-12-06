@@ -1,0 +1,48 @@
+# ==========================================================
+# 本仓库只把「可公开的项目文件」纳入版本控制；
+# 本机取证产物、浏览器档案、登录态一律排除。
+# ==========================================================
+
+# ---- 浏览器档案 / 登录态：绝不入库 ----
+edge-profile/
+edge-profile-anon/
+cookiecopy/
+work_v2/
+frames/
+
+# ---- 媒体与日志产物（体积大，可能含临时凭据）----
+*.mp4
+*.log
+*.crdownload
+yt-dlp-*.log
+
+# ---- 发布用的 zip（走 GitHub Release 分发，不进仓库历史）----
+xg-video-saver.zip
+clippicker-v*.zip
+
+# ---- 内部工作台账与站点专项方案（含本机绝对路径，不公开）----
+docs/handoff-*.md
+/方案.md
+
+# ---- 取证中间产物：只保留 evidence/fixture/*.json 报告 ----
+evidence/*
+!evidence/fixture/
+evidence/fixture/*
+!evidence/fixture/*.json
+
+# ---- scripts 只公开「可离线复跑的判别式夹具」----
+# 其余脚本是站点专项取证工具，带本机绝对路径，不公开。
+scripts/*
+!scripts/33-timeline-fixture.js
+!scripts/36-analyze-mp4.js
+!scripts/39-guard-fixture.js
+!scripts/40-merge-repro.js
+!scripts/42-switch-fixture.js
+!scripts/fixtures/
+scripts/fixtures/*
+!scripts/fixtures/old-v110-merge.js
+
+# ---- 编辑器与系统 ----
+.DS_Store
+Thumbs.db
+node_modules/

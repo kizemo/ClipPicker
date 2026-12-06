@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "拾片人 ClipPicker",
+  "version": "1.3.0",
+  "description": "把网页里正在播放的视频原样存成 MP4：钩住浏览器的 MSE 分片管道，取明文分片在本地合轨，不重编码。仅限个人离线学习使用。",
+  "permissions": ["downloads", "storage", "scripting", "tabs", "webNavigation"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "拾片人 ClipPicker"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["capture-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["merge.js", "xg-timeline.js", "content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["bridge.html", "capture-main.js", "merge.js", "xg-timeline.js", "content.js"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ]
+}

@@ -1,0 +1,465 @@
+{
+  "generatedAt": "2026-12-06T16:26:29.064Z",
+  "cases": [
+    {
+      "name": "A_坏样本_旧实现",
+      "file": "evidence/fixture/A_old_corrupt.mp4",
+      "size": 345209,
+      "expect": "判红",
+      "moofCount": 48,
+      "monotonic": false,
+      "backtracks": [
+        {
+          "track": 1,
+          "from": 11,
+          "to": 0
+        },
+        {
+          "track": 1,
+          "from": 11,
+          "to": 0
+        },
+        {
+          "track": 1,
+          "from": 48.361328125,
+          "to": 0
+        }
+      ],
+      "coverage": {
+        "1": {
+          "segments": 34,
+          "median": 1,
+          "gaps": [
+            [
+              11,
+              13.16
+            ],
+            [
+              13.2,
+              17.56
+            ],
+            [
+              17.6,
+              21.96
+            ],
+            [
+              22,
+              26.36
+            ],
+            [
+              26.4,
+              30.76
+            ],
+            [
+              30.8,
+              35.16
+            ],
+            [
+              35.2,
+              39.56
+            ],
+            [
+              39.6,
+              43.96
+            ]
+          ],
+          "gapSeconds": 37.04,
+          "covered": 12,
+          "end": 49.4,
+          "start": 0,
+          "tol": 1.6
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 230,
+        "durSec": 52.76
+      },
+      "pass": true
+    },
+    {
+      "name": "B_坏样本_新实现",
+      "file": "evidence/fixture/B_new_corrupt.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "overrides": {
+        "video": 12,
+        "audio": 12
+      },
+      "coverageComputed": {
+        "video": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "audio": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.26,
+          "end": 24.26,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "coverageComplete": true,
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "coverage": {
+        "1": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "2": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.26,
+          "end": 24.26,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 24.2
+      },
+      "pass": true
+    },
+    {
+      "name": "C_对照组_未损坏_新合轨",
+      "file": "evidence/fixture/C_control.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "coverage": {
+        "1": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "2": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.51,
+          "end": 24.51,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 24.21
+      },
+      "pass": true
+    },
+    {
+      "name": "C2_对照组_未损坏_旧合轨",
+      "file": "evidence/fixture/C2_old_control.mp4",
+      "size": 345209,
+      "expect": "判红",
+      "trackMoofCounts": {
+        "1": 48
+      },
+      "moofCount": 48,
+      "monotonic": false,
+      "backtracks": [
+        {
+          "track": 1,
+          "from": 23,
+          "to": 0
+        }
+      ],
+      "coverage": {
+        "1": {
+          "segments": 47,
+          "median": 1,
+          "gaps": [
+            [
+              23,
+              26.36
+            ],
+            [
+              26.36,
+              30.76
+            ],
+            [
+              30.76,
+              35.16
+            ],
+            [
+              35.16,
+              39.56
+            ],
+            [
+              39.56,
+              43.96
+            ],
+            [
+              43.96,
+              48.36
+            ],
+            [
+              48.36,
+              52.76
+            ],
+            [
+              52.76,
+              57.16
+            ]
+          ],
+          "gapSeconds": 78.16,
+          "covered": 24,
+          "end": 102.16,
+          "start": 0,
+          "tol": 1.6
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 104.25999999999999
+      },
+      "pass": true
+    },
+    {
+      "name": "D_坏样本_新合轨不重定基_关守卫",
+      "file": "evidence/fixture/D_new_norebase.mp4",
+      "size": 345209,
+      "expect": "判红",
+      "moofCount": 48,
+      "monotonic": false,
+      "backtracks": [
+        {
+          "track": 1,
+          "from": 11,
+          "to": 0
+        },
+        {
+          "track": 2,
+          "from": 11.229478458049886,
+          "to": 0
+        }
+      ],
+      "pass": true
+    },
+    {
+      "name": "D2_坏样本_新合轨_开守卫",
+      "file": "evidence/fixture/D2_new_norebase_guard.mp4",
+      "size": 333293,
+      "expect": "判绿",
+      "moofCount": 46,
+      "monotonic": true,
+      "backtracks": [],
+      "pass": true
+    },
+    {
+      "name": "E_同msId换SB_新实现",
+      "file": "evidence/fixture/E_same_ms_new_sb.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "newGens": [
+        {
+          "track": "video",
+          "index": 12,
+          "reason": "source-buffer-changed"
+        },
+        {
+          "track": "audio",
+          "index": 12,
+          "reason": "source-buffer-changed"
+        }
+      ],
+      "rebased": 24,
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "coverage": {
+        "1": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "2": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.51,
+          "end": 24.51,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 24.21
+      },
+      "pass": true
+    },
+    {
+      "name": "F_同SB时间轴重启_新实现",
+      "file": "evidence/fixture/F_tfdt_restart.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "newGens": [
+        {
+          "track": "video",
+          "index": 12,
+          "reason": "tfdt-restart"
+        },
+        {
+          "track": "audio",
+          "index": 12,
+          "reason": "tfdt-restart"
+        }
+      ],
+      "rebased": 24,
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "coverage": {
+        "1": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "2": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.51,
+          "end": 24.51,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 24.21
+      },
+      "pass": true
+    },
+    {
+      "name": "G_进入下一P_丢弃后续",
+      "file": "evidence/fixture/G_next_part_dropped.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "dropped": 2,
+      "newGens": [
+        {
+          "track": "video",
+          "index": 24,
+          "reason": "tfdt-restart"
+        },
+        {
+          "track": "audio",
+          "index": 24,
+          "reason": "tfdt-restart"
+        }
+      ],
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "coverage": {
+        "1": {
+          "segments": 24,
+          "median": 1,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24,
+          "end": 24,
+          "start": 0,
+          "tol": 1.6
+        },
+        "2": {
+          "segments": 24,
+          "median": 1.022,
+          "gaps": [],
+          "gapSeconds": 0,
+          "covered": 24.51,
+          "end": 24.51,
+          "start": 0,
+          "tol": 1.635
+        }
+      },
+      "decode": {
+        "rc": 0,
+        "frames": 240,
+        "durSec": 24.21
+      },
+      "pass": true
+    },
+    {
+      "name": "G2_进入下一P_关守卫",
+      "file": "evidence/fixture/G2_next_part_old_behaviour.mp4",
+      "size": 357125,
+      "expect": "判红",
+      "moofCount": 50,
+      "monotonic": false,
+      "backtracks": [
+        {
+          "track": 1,
+          "from": 23,
+          "to": 0
+        },
+        {
+          "track": 2,
+          "from": 23.489614512471654,
+          "to": 0
+        }
+      ],
+      "pass": true
+    },
+    {
+      "name": "G3_进入下一P_开守卫",
+      "file": "evidence/fixture/G3_next_part_guard.mp4",
+      "size": 345209,
+      "expect": "判绿",
+      "moofCount": 48,
+      "monotonic": true,
+      "backtracks": [],
+      "pass": true
+    }
+  ],
+  "failed": 0,
+  "verdict": "PASS"
+}

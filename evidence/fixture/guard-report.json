@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-06T16:23:23.237Z",
+  "failed": 0,
+  "results": [
+    {
+      "case": "守卫开+尾部tfdt=0",
+      "backtracks": 0,
+      "dropped": {
+        "v": 1,
+        "a": 1
+      },
+      "pass": true
+    },
+    {
+      "case": "守卫关+尾部tfdt=0",
+      "backtracks": 2,
+      "error": "",
+      "pass": true
+    },
+    {
+      "case": "对照组",
+      "backtracks": 0,
+      "dropped": 0,
+      "pass": true
+    }
+  ]
+}

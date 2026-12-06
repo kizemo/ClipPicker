@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>拾片人 ClipPicker</title>
+  <link rel="stylesheet" href="popup.css">
+  <style>
+    #diag { font-size: 11px; line-height: 1.5; word-break: break-all; }
+    #fixPanel { margin-top: 8px; padding: 8px; border: 1px solid #d9b3b3; border-radius: 6px; background: #fff6f6; }
+    #fixPanel.hidden { display: none; }
+    #fixPanel ol { margin: 6px 0 0 18px; padding: 0; }
+    #fixPanel li { font-size: 11px; line-height: 1.6; }
+    .fix-actions { display: flex; gap: 6px; margin-top: 8px; }
+    .fix-actions button { flex: 1; font-size: 12px; padding: 6px 4px; }
+    .badge-ok { color: #1a7f37; }
+    .badge-bad { color: #c0392b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>拾片人 ClipPicker</h1>
+    <div id="pageTitle" class="muted">正在读取页面…</div>
+  </header>
+
+  <section id="tracks" class="card">
+    <div class="row"><span>视频轨</span><span id="vInfo" class="mono">未检测到</span></div>
+    <div class="row"><span>音频轨</span><span id="aInfo" class="mono">未检测到</span></div>
+    <div class="row"><span>时长 / 分辨率</span><span id="metaInfo" class="mono">—</span></div>
+    <div class="row"><span>播放进度</span><span id="posInfo" class="mono">—</span></div>
+    <div class="row"><span>覆盖 / 缺口</span><span id="covInfo" class="mono">—</span></div>
+    <div class="row"><span>诊断</span><span id="diag" class="mono">—</span></div>
+  </section>
+
+  <section class="actions">
+    <button id="btnTurbo" class="primary">加速抓全片（16×）</button>
+    <button id="btnStop" class="ghost">停止加速</button>
+    <button id="btnSave" class="primary">保存为 MP4</button>
+    <button id="btnReset" class="ghost">清空缓冲</button>
+    <button id="btnFill" class="ghost">补抓缺口</button>
+  </section>
+
+  <div id="status" class="status">等待页面开始播放…</div>
+
+  <section id="fixPanel" class="hidden">
+    <div><strong>抓不到的原因</strong>：<span id="fixReason">—</span></div>
+    <ol id="fixSteps"></ol>
+    <div class="fix-actions">
+      <button id="btnInject" class="primary">注入当前页</button>
+      <button id="btnReload" class="primary">刷新本页</button>
+      <button id="btnGrant" class="ghost">授权本站</button>
+    </div>
+  </section>
+
+  <label class="opt">
+    <input type="checkbox" id="askSavePath">
+    <span>保存时弹出「另存为」对话框（默认直接存进下载目录）</span>
+  </label>
+
+  <footer class="muted small">
+    仅捕获浏览器已解密的明文流，供个人离线学习使用；请遵守版权与站点条款。
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

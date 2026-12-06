@@ -1,0 +1,67 @@
+{
+  "ranAt": "2026-12-06T16:23:23.402Z",
+  "passed": 12,
+  "failed": 0,
+  "results": [
+    {
+      "name": "换片判据·坏样本（744s → 773s）应判 shifted",
+      "ok": true,
+      "detail": "shifted=true delta=29 tol=7.44"
+    },
+    {
+      "name": "换片判据·好样本（744s → 744.3s）应判未换片",
+      "ok": true,
+      "detail": "shifted=false delta=0.3 tol=7.44"
+    },
+    {
+      "name": "换片判据·好样本（744s → 744s）应判未换片",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "name": "换片判据·时长缺失时不得判换片",
+      "ok": true,
+      "detail": "a=false b=false c=false"
+    },
+    {
+      "name": "换片判据·容差边界（+7s 不换 / +8s 换）",
+      "ok": true,
+      "detail": "inside=false(tol=7.44) outside=true"
+    },
+    {
+      "name": "时长冻结·坏样本（下一 P 时长不得覆盖）",
+      "ok": true,
+      "detail": "switched=true duration=744"
+    },
+    {
+      "name": "时长冻结·好样本（同片微调允许更新）",
+      "ok": true,
+      "detail": "switched=false duration=744.3"
+    },
+    {
+      "name": "时长冻结·首次观测应记下",
+      "ok": true,
+      "detail": "duration=744"
+    },
+    {
+      "name": "时长冻结·frozen 之后不得再改",
+      "ok": true,
+      "detail": "duration=744 switched=false"
+    },
+    {
+      "name": "负控·旧行为会把本 P 时长改成下一 P 的时长",
+      "ok": true,
+      "detail": "旧行为 duration=773（新实现=744）"
+    },
+    {
+      "name": "端到端·进入下一 P 后本 P 时长必须保持在本 P 附近",
+      "ok": true,
+      "detail": "partDuration=744.2 switched=true"
+    },
+    {
+      "name": "负控·不保护时时长会被带偏到 773",
+      "ok": true,
+      "detail": "partDuration=773"
+    }
+  ]
+}
