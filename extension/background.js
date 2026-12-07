@@ -167,10 +167,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (tabId != null && MEM.has(tabId)) {
       const m = tabMap(tabId);
       for (const [frameId, st] of m) {
-        m.set(frameId, mergeState(st, {
+        const patch = {
           saved: msg.type === 'XG_SAVED' ? msg.filename : null,
           lastError: msg.type === 'XG_SAVE_ERROR' ? msg.message : null,
-        }));
+        };
+        // 保存成功只说明「下载已发起」，不该顺手抹掉「抓取不完整」这条附注 ——
+        // 旧版只有 lastError 一个字段，附注被清空就等于把不完整的告警吞掉。
+        // 保存失败时才清附注（它说的是一个并不存在的文件）。
+        if (msg.type === 'XG_SAVE_ERROR') patch.saveWarning = null;
+        m.set(frameId, mergeState(st, patch));
       }
       persistSoon(tabId);
     }

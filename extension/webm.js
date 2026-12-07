@@ -1035,7 +1035,138 @@
       && bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3);
   }
 
-  const api = { toFmp4: toFmp4, looksWebm: looksWebm };
+  /* ============================================================================
+   * 分片时间码探测（v1.5.1）
+   *
+   * 为什么需要：加速的完成判据是「每块分片的起点」连起来覆盖到片尾
+   * （xg-timeline.computeCoverage）。content.js 原来只从 MP4 的 tfdt 取起点，
+   * WebM/Matroska 分片没有 moof/tfdt，覆盖恒为 0，加速只会空转 ——
+   * YouTube 的音频轨（fWebM/Opus）就是这样。
+   * 但 WebM 自己的时间码够用：Cluster 的 Timecode（tick）+ Block 头里的相对
+   * 时间码（有符号 16 位），乘 TimecodeScale 就是秒。
+   *
+   * 只读、只算时间：不参与重封装，不改任何字节，也不进 rebaser。
+   * ========================================================================== */
+
+  /** 在一条流的原始字节里找签名（只用于本文件内的小规模扫描） */
+  function scanMagic(src, sig) {
+    const res = [];
+    for (let ci = 0; ci < src.arr.length; ci++) {
+      const ch = src.arr[ci];
+      const base = src.starts[ci];
+      const lim = ch.byteLength - sig.length;
+      for (let i = 0; i <= lim; i++) {
+        if (ch[i] !== sig[0]) continue;
+        let m = true;
+        for (let k = 1; k < sig.length; k++) {
+          if (ch[i + k] !== sig[k]) { m = false; break; }
+        }
+        if (m) res.push(base + i);
+      }
+    }
+    return res;
+  }
+
+  /** 找 Info/TimecodeScale（单位纳秒/tick）；找不到返回 0，调用方用 1e6 兜底 */
+  function probeTimecodeScale(src) {
+    const hits = scanMagic(src, [0x2A, 0xD7, 0xB1]).slice(0, 64);
+    for (const off of hits) {
+      let e = null;
+      try { e = readElement(src, off, src.total); } catch (err) { continue; }
+      if (e.id !== ID.TimecodeScale || e.size < 1 || e.size > 8) continue;
+      const v = readUint(src, e.payload, e.size);
+      if (v >= 1000 && v <= 1000000000) return v;
+    }
+    return 0;
+  }
+
+  /** 该偏移真的像 Cluster 吗：头能读出来，且第一个子元素是 Timecode / SimpleBlock / BlockGroup */
+  function asCluster(src, off) {
+    let e = null;
+    try { e = readElementClamped(src, off, src.total); } catch (err) { return null; }
+    if (!e || e.id !== ID.Cluster || e.payload >= e.end) return null;
+    let c = null;
+    try { c = readElementClamped(src, e.payload, e.end); } catch (err) { return null; }
+    if (!c) return null;
+    if (c.id !== ID.Timecode && c.id !== ID.SimpleBlock && c.id !== ID.BlockGroup) return null;
+    return e;
+  }
+
+  /**
+   * 探测一块 WebM 分片覆盖的时间跨度（秒，该段流自己的时间轴）。
+   * 分片可以劈在 Cluster 中间：只认能完整读头、且第一个子元素合法的 Cluster。
+   * @param {Uint8Array} bytes 一块 appendBuffer 分片
+   * @returns {{start:number, end:number, blocks:number, timecodeScaleNs:number}|null}
+   *          init 段（没有 Cluster）或一个 Block 都解不出时返回 null
+   */
+  function probeTimeline(bytes) {
+    if (!bytes || bytes.length < 12) return null;
+    const src = makeSource([bytes]);
+    const scale = probeTimecodeScale(src) || 1000000;
+    const out = { blocks: {}, truncated: 0 };
+    const hits = scanMagic(src, [0x1F, 0x43, 0xB6, 0x75]);
+    let i = 0;
+    while (i < hits.length) {
+      const e = asCluster(src, hits[i]);
+      if (!e) { i++; continue; }
+      try { parseCluster(src, e, out); } catch (err) { /* 半截 Cluster：已解出的样本照用 */ }
+      while (i < hits.length && hits[i] < e.end) i++;   // 跳过载荷，避免块数据里的假魔数
+    }
+    const all = [];
+    for (const k in out.blocks) {
+      const arr = out.blocks[k] || [];
+      for (let j = 0; j < arr.length; j++) all.push(arr[j]);
+    }
+    if (!all.length) return null;
+    all.sort(function (a, b) { return a.tick - b.tick; });
+    const first = all[0];
+    const last = all[all.length - 1];
+    let dur = last.durTick || 0;
+    if (!dur && all.length > 1) dur = Math.max(0, last.tick - all[all.length - 2].tick);
+    if (!dur) dur = Math.round(20000000 / scale);        // 20 ms 兜底，按刻度换算
+    const sec = function (tick) { return +(tick * scale / 1e9).toFixed(3); };
+    return { start: sec(first.tick), end: sec(last.tick + dur), blocks: all.length, timecodeScaleNs: scale };
+  }
+
+  /**
+   * 把一块 WebM 分片的时间跨度接到全局时间轴（纯函数，供离线夹具验证）。
+   * 页面重建 MediaSource 时新的一段流会从 tick 0 重来（真实抓取实测：三段各
+   * 19.001 / 20.081 / 11.741 秒），直接用会让覆盖核算倒流、始终原地 ——
+   * 这里把新段接在上一段链尾，与 parseAll 的 stitch（保存路径）同一语义。
+   *
+   * 判据是「**流内**原始时间码倒退」：rawTail 是当前这段流自己的最大 tick（秒），
+   * 不能用全局 offset 后的位置去比 —— 同一段流内部第 2 块分片的 raw 起点本来就会
+   * 比全局尾小一大截（全局尾已经含了 offset），那样比会把同一段流的正常推进误判成换流。
+   *
+   * @param {{offset:number, rawTail:number, end:number}} seg 该轨的接链状态（就地更新）
+   * @param {{start:number, end:number}} probe probeTimeline 的结果
+   * @returns {{start:number, offset:number, end:number, restarted:boolean}}
+   *          start = 该分片在全局时间轴上的起点；end = 已覆盖到的精确全局末尾
+   *          （比 computeCoverage 的「最后起点 + 中位间隔」准，WebM 用它收尾）
+   */
+  function appendWebmSpan(seg, probe) {
+    let restarted = false;
+    if (seg.rawTail > 0 && probe.start + 0.5 < seg.rawTail) {  // 流内时间码倒退 ⇒ 新的那段流
+      seg.offset += seg.rawTail;
+      seg.rawTail = 0;
+      restarted = true;
+    }
+    if (probe.end > seg.rawTail) seg.rawTail = probe.end;
+    seg.end = +(seg.offset + seg.rawTail).toFixed(3);
+    return {
+      start: +(probe.start + seg.offset).toFixed(3),
+      offset: seg.offset,
+      end: seg.end,
+      restarted: restarted,
+    };
+  }
+
+  const api = {
+    toFmp4: toFmp4,
+    looksWebm: looksWebm,
+    probeTimeline: probeTimeline,
+    appendWebmSpan: appendWebmSpan,
+  };
 
   if (typeof window !== 'undefined') window.XGWebM = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

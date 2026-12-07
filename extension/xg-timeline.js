@@ -22,7 +22,8 @@
   /**
    * 按「分片起点（秒，全局时间轴）」计算连续覆盖与缺口。
    * @param {number[]} starts 每轨分片起点（秒），顺序不限
-   * @param {object} [opts] { tolFloor: 容差下限（秒），默认 0.6；tolFactor: 中位数倍数，默认 1.6 }
+   * @param {object} [opts] { tolFloor: 容差下限（秒），默认 0.6；tolFactor: 中位数倍数，默认 1.6；
+   *                          endExact: 已知的精确覆盖末尾（秒），给了就用它收尾 }
    * @returns {{segments:number, median:number, gaps:Array, gapSeconds:number,
    *            covered:number, end:number, start:number}}
    */
@@ -65,6 +66,14 @@
     cov.gapSeconds = +gaps.reduce((a, g) => a + (g[1] - g[0]), 0).toFixed(2);
     cov.covered = +(contiguousEnd - uniq[0] + median).toFixed(2);
     cov.end = +(cursor + median).toFixed(2);
+    // ---- v1.5.1：已知精确末尾时用它收尾 ----
+    // WebM 分片没有 tfdt，起点粒度就是一个 Cluster（YouTube 音频实测 ~10 秒），
+    // 「最后起点 + 中位间隔」会把末尾多估近一个 Cluster（实测多报 8.2 秒），
+    // 让 coverageComplete 在尾部还差几秒时就判「抓全了」。探针能给出真实的流尾，
+    // 有它就以它为准，只在「确实比估算短」时才覆盖（永远不会把末尾往前推）。
+    if (o.endExact > 0 && cov.end > o.endExact) {
+      cov.end = +Math.max(o.endExact, cov.start).toFixed(2);
+    }
     cov.start = +uniq[0].toFixed(2);
     cov.tol = +tol.toFixed(3);
     return cov;
@@ -280,5 +289,41 @@
     return { feed, snapshot, state: st };
   }
 
-  return { computeCoverage, coverageComplete, trackComplete, createRebaser, durationShift, updatePartDuration };
+  /* ---------------- 加速闸门（v1.5.1） ---------------- */
+
+  /**
+   * 判断「加速抓全片」是否必须被拦下：放行返回 null，否则返回原因码。
+   * 纯函数，只吃快照，不碰 DOM / 全局状态，便于夹具做判别式验证。
+   *
+   * 快照字段：
+   *   videoLen        已捕获视频分片数（含 init）
+   *   video           视频轨容器判定（'mp4' | 'webm' | 'unknown'）
+   *   audioLen        已捕获音频分片数（含 init）
+   *   audio           音频轨容器判定
+   *   audioChunks     音频分片计数（含 init）
+   *   initAudio       音频 init 分片数
+   *   webmProbeAudio  音频轨探针成功解出的 Cluster 数
+   *
+   * 规则：
+   *   - 'video-webm'：视频轨是 WebM。保存路径也不支持 WebM 视频轨，加速没有意义。
+   *   - 'webm-audio-no-timecode'：音频轨 WebM，已收到媒体分片
+   *     （audioChunks > initAudio），但一块 Cluster 时间码都解不出。
+   *     覆盖核算没有依据，加速只会空转。
+   *   - 其余放行：包括「音频 WebM 但探针成功」（v1.5.1 主路径）
+   *     与「只收到 init 段、还没有媒体分片」（此时无从判断，先不拦）。
+   */
+  function accelerateGate(s) {
+    const snap = s || {};
+    if (snap.videoLen > 0 && snap.video === 'webm') return 'video-webm';
+    if (snap.audioLen > 0 && snap.audio === 'webm'
+      && snap.audioChunks > snap.initAudio && !snap.webmProbeAudio) {
+      return 'webm-audio-no-timecode';
+    }
+    return null;
+  }
+
+  return {
+    computeCoverage, coverageComplete, trackComplete,
+    createRebaser, durationShift, updatePartDuration, accelerateGate,
+  };
 });

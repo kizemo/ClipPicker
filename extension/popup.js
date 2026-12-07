@@ -178,7 +178,16 @@ async function refresh() {
     hideFix();
   }
   else if (f.lastError) { setStatus(f.lastError, 'err'); showFix('保存/抓取报错', [f.lastError]); }
-  else if (f.saved) { setStatus('已保存：' + f.saved, 'ok'); hideFix(); }
+  // v1.5.2：合轨期间说清楚在干什么，别退回到「需要点加速抓全片」那种误导文案
+  else if (f.status === 'saving') { setStatus('正在合轨并生成 MP4…（几秒到几十秒）', ''); hideFix(); }
+  else if (f.saved) {
+    // v1.5.2：「已保存」是成功；抓取不完整是附注，不是报错。
+    // 旧版把它塞进 lastError，这一行先按红色渲染，等 bridge 的 XG_SAVED 清空 lastError 才变绿 →
+    // 用户看到的就是「保存为 MP4 时信息栏闪一下浅红」。
+    const note = f.saveWarning ? '　·　注：' + f.saveWarning : '';
+    setStatus('已保存：' + f.saved + note, 'ok');
+    hideFix();
+  }
   else if (agg.missedInit) {
     setStatus('只抓到媒体分片、缺初始化段（moov）—— 需要刷新本页重抓', 'err');
     showFix('内容脚本注入晚于播放器创建，错过了 init 段', [

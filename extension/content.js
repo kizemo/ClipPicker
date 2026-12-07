@@ -37,6 +37,7 @@
     status: 'idle',      // idle | capturing | turbo | saving | saved | error
     lastError: null,
     saved: null,
+    saveWarning: null,   // v1.5.2：已保存但抓取不完整的附注（不是报错，别塞进 lastError）
     // ---- 诊断用（v1.1.0 新增，用于「什么都没抓到」时给出原因）----
     hasVideoEl: false,
     videoCount: 0,
@@ -70,6 +71,15 @@
     // ---- v1.4.0：容器判别 / 防自动连播 ----
     containers: { video: '', audio: '' },  // 每轨容器族：mp4 | webm | unknown（mime 优先，字节兜底）
     autoplayBlocked: 0,                  // 已拦截「自动连播下一个视频」的次数
+    // ---- v1.5.1：WebM 分片时间码（只用于加速时的覆盖核算，不写字节）----
+    // offset/rawTail/end 是「跨段接链」的累计量：播放器新建 MediaSource 后 Cluster 时间码从 0 重来，
+    // 要把上一段的尾时间并进去，否则覆盖核算会把每一段都算成「从 0 开始」而看不出缺口。
+    // rawTail 是「当前这段流自己」的最大时间码（判换流用），end 是全局精确末尾（收尾用）。
+    webmSeg: {
+      video: { offset: 0, rawTail: 0, end: 0 },
+      audio: { offset: 0, rawTail: 0, end: 0 },
+    },
+    webmProbe: { video: 0, audio: 0 },    // 成功解出时间码的 WebM 分片数（0 = 时间码解不出）
   };
 
   let lastReport = 0;
@@ -198,6 +208,18 @@
       if (tfdt !== null) {
         const ts = timescale || state.trackTimescale(track);
         if (ts) state.segStarts[track].push(tfdt / ts);
+      } else if (state.containers[track] === 'webm'
+        && typeof XGWebM !== 'undefined' && XGWebM.probeTimeline) {
+        // ---- v1.5.1：WebM 分片没有 tfdt，用 Cluster Timecode + Block 相对时间码合成起点 ----
+        // 只喂覆盖核算（state.segStarts / state.webmProbe），**不进 rebaser、不改任何字节**：
+        // 重定基与 patchTfdt 是 MP4 专用逻辑，WebM 分片的字节必须原样留给 webm.js 重封装。
+        // YouTube 实测：视频轨 fMP4 + 音频轨 fWebM/Opus，音频覆盖恒为 0 会让加速一直空转。
+        const probe = XGWebM.probeTimeline(view);
+        if (probe) {
+          const span = XGWebM.appendWebmSpan(state.webmSeg[track], probe);
+          state.segStarts[track].push(span.start);
+          state.webmProbe[track]++;
+        }
       }
 
       if (state.diag && d.isInit) {
@@ -243,7 +265,13 @@
 
   /** 重算某轨的连续覆盖 / 缺口（按分片起点）—— 核心算法在 xg-timeline.js */
   function recomputeCoverage(track) {
-    const cov = XGTimeline.computeCoverage(state.segStarts[track]);
+    // v1.5.1：WebM 轨的起点粒度是一整个 Cluster（YouTube 音频实测 ~10 秒），
+    // computeCoverage 把结尾估成「最后起点 + 中位间隔」会多算近一个 Cluster，
+    // 探针顺手给了精确流尾（appendWebmSpan 的 end），有它就让结尾以它为准。
+    const opts = (state.containers[track] === 'webm' && state.webmProbe[track])
+      ? { endExact: state.webmSeg[track].end }
+      : undefined;
+    const cov = XGTimeline.computeCoverage(state.segStarts[track], opts);
     state.coverage[track] = cov;
     return cov;
   }
@@ -352,6 +380,7 @@
       status: state.status,
       lastError: state.lastError,
       saved: state.saved,
+      saveWarning: state.saveWarning,
       hasVideoEl: state.hasVideoEl,
       videoCount: state.videoCount,
       srcKind: state.srcKind,
@@ -675,24 +704,37 @@
     return false;
   }
 
-  // v1.5.0：两个闸门分开，因为「能不能合轨保存」和「能不能自动加速抓全片」判据不同。
+  // v1.5.0 起两个闸门分开，因为「能不能合轨保存」和「能不能自动加速抓全片」判据不同。
+  // v1.5.1 再放宽：音频轨 WebM 不再一律拦 —— 分片能用 Cluster Timecode 合成起点就能算覆盖。
   //
-  // containerGateError —— 加速（turbo）专用：覆盖率核算靠分片里的 tfdt，
-  //   WebM 分片没有 tfdt，覆盖核算恒为 0，加速只会空转，所以任一条轨是 WebM 都不行。
-  // saveGateError —— 保存专用：v1.5.0 起音频轨 WebM/Opus 由 webm.js 重封装成 fMP4 再合轨，
-  //   只剩「视频轨是 WebM」（VP8/VP9/AV1-in-Matroska，需要 vp09/av01 sample entry）不处理。
-  // unknown 未定论两个闸门都不拦，由 trackHasInit / 合轨器兜底，避免误伤检测不到的正常 fMP4 站点。
+  // containerGateError —— 加速（turbo）专用：覆盖核算要「每轨都有分片起点」。
+  //   ① 视频轨 WebM：本版本保存也不支持（需 vp09/av01 sample entry），加速没有意义 ⇒ 拦。
+  //   ② 音频轨 WebM 但一个分片的时间码都解不出：覆盖核算没有依据，加速只会空转 ⇒ 拦。
+  //   注意 init 段的 WebM 分片本来就没有 Cluster，不算「解不出」，所以用「非 init 分片数」判定。
+  // unknown 未定论不拦，由 trackHasInit / 合轨器兜底，避免误伤检测不到的正常 fMP4 站点。
+  // 加速闸门（v1.5.1）：判定在 xg-timeline.js 的 accelerateGate 里（纯函数，有夹具），
+  // 这里只把原因码翻成给用户看的文案。
   function containerGateError() {
-    const present = {};
-    if (state.video.length) present.video = state.containers.video;
-    if (state.audio.length) present.audio = state.containers.audio;
-    const bad = XGMerge.badContainerTracks(present);
-    if (!bad.length) return null;
-    const fmtName = { mp4: 'fMP4', webm: 'WebM/Matroska', unknown: '未知封装' };
-    const desc = bad.map(k => (k === 'video' ? '视频轨为 ' : '音频轨为 ') + (fmtName[present[k]] || present[k] || '未知封装'));
-    return '无法自动加速抓全片：' + desc.join('，') + '。加速靠分片里的 tfdt 核算已覆盖区间，'
-      + 'WebM/Matroska 分片没有 tfdt，覆盖核算恒为 0，只会一直空转（YouTube 实测音频轨就是这种）。'
-      + '这不影响保存：手动把视频播到片尾再点「保存 MP4」即可，音频轨会在保存时转成 MP4/Opus。';
+    const code = XGTimeline.accelerateGate({
+      videoLen: state.video.length,
+      video: state.containers.video,
+      audioLen: state.audio.length,
+      audio: state.containers.audio,
+      audioChunks: state.audioChunks,
+      initAudio: state.initCount.audio,
+      webmProbeAudio: state.webmProbe.audio,
+    });
+    if (code === 'video-webm') {
+      return '无法自动加速抓全片：视频轨为 WebM/Matroska（VP8/VP9/AV1-in-Matroska）。'
+        + '本版本只能把 WebM **音频轨**（Opus）重封装进 MP4，视频轨 WebM 连保存都不支持，'
+        + '加速抓全片没有意义。要保存这一支，需要等支持 vp09/av01 sample entry 的版本。';
+    }
+    if (code === 'webm-audio-no-timecode') {
+      return '无法自动加速抓全片：音频轨为 WebM/Matroska，但分片里解不出 Cluster 时间码'
+        + '（不是标准 WebM 分片，或首块被切在 Cluster 中间）。覆盖核算没有依据，加速只会空转。'
+        + '这不影响保存：手动把视频播到片尾再点「保存 MP4」即可，音频轨会在保存时转成 MP4/Opus。';
+    }
+    return null;
   }
 
   // 保存闸门：只有「视频轨是 WebM」才拦。
@@ -763,6 +805,7 @@
     const complete = coverageComplete();
     state.status = 'saving';
     state.lastError = null;
+    state.saveWarning = null;
     report(true);
     try {
       const res = XGMerge.merge(vChunks, aChunks, {
@@ -788,11 +831,14 @@
       );
       state.status = 'saved';
       state.saved = filename;
-      // 不完整时如实说明，别让界面显示「完成」而文件其实缺内容
-      state.lastError = complete ? null
-        : '已保存，但抓取并不完整：' + describeCoverage() + '。缺失区间不会出现在文件里。';
+      state.lastError = null;
+      // 不完整要如实说，但「已保存」不是报错 —— 附注单独放 saveWarning，
+      // 弹窗用「绿色成功 + 中性说明」呈现。旧版写进 lastError 导致红底闪一下再变绿。
+      state.saveWarning = complete ? null
+        : '抓取并不完整（' + describeCoverage() + '），缺失区间不在文件里';
     } catch (err) {
       state.status = 'error';
+      state.saveWarning = null;
       state.lastError = '保存失败：' + ((err && err.message) || err);
     }
     report(true);
@@ -826,6 +872,12 @@
     state.autoplayBlocked = 0;
     state.initCount = { video: 0, audio: 0 };
     state.segStarts = { video: [], audio: [] };
+    // v1.5.1：WebM 时间码接链状态也要清零，否则重抓会沿用上一支视频的 offset/rawTail
+    state.webmSeg = {
+      video: { offset: 0, rawTail: 0, end: 0 },
+      audio: { offset: 0, rawTail: 0, end: 0 },
+    };
+    state.webmProbe = { video: 0, audio: 0 };
     state.tfdtOverrides = { video: [], audio: [] };
     state.coverage = {
       video: { segments: 0, covered: 0, end: 0, gaps: [], gapSeconds: 0, median: 0 },
@@ -834,6 +886,7 @@
     state.status = 'idle';
     state.lastError = null;
     state.saved = null;
+    state.saveWarning = null;
     report(true);
   }
 
