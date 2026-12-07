@@ -79,11 +79,11 @@ FluxVideoDL 就站在这条流水线旁边：
 
 ### 第 1 步：装上
 
-1. 打开 [Releases 页面](https://github.com/kizemo/FluxVideoDL/releases)，下载 `fluxvideodl-v1.4.0.zip`；
-2. 解压，得到一个 `FluxVideoDL-v1.4.0` 文件夹；
+1. 打开 [Releases 页面](https://github.com/kizemo/FluxVideoDL/releases)，下载列表里最上面那个 `fluxvideodl-v*.zip`；
+2. 解压，得到一个 `FluxVideoDL-v*` 文件夹（`*` 是版本号，以页面显示为准）；
 3. 打开 `edge://extensions`（Chrome 是 `chrome://extensions`）；
 4. 右上角打开「**开发人员模式**」；
-5. 点「**加载解压缩的扩展**」，选中刚才那个 `FluxVideoDL-v1.4.0` 文件夹；
+5. 点「**加载解压缩的扩展**」，选中刚才解压出来的 `FluxVideoDL-v*` 文件夹；
 6. 建议把它的图标拖到工具栏上固定住。
 
 > 需要 Edge / Chrome **111 及以上**（扩展用了 `world: "MAIN"` 的内容脚本）。本机验证环境：Edge 156。
@@ -103,13 +103,13 @@ FluxVideoDL 就站在这条流水线旁边：
 4. 面板提示"缺 N 处"→ 点「**补抓缺口**」，专门补那一段，补完再存；
 5. 点「**保存为 MP4**」，文件直接落在浏览器的下载目录。
    - 想自己选位置，就勾上弹窗底部的「保存时弹出『另存为』对话框」。
-   - 若面板红字提示「该站分片不是纯 MP4(fMP4)，无法合轨」，保存按钮已禁用——该站封装格式不支持，原因见第六节。
+   - 面板红字提示「该站分片不是纯 MP4(fMP4)，无法合轨」时保存按钮会禁用：**视频轨**必须是 fMP4。音频轨即使是 WebM/Opus 也能存——保存时自动重封装成 MP4/Opus（YouTube 就是这一类），详见第六节。
 
 > 抓取期间（有分片且未保存）插件会**拦住自动连播**：播到片尾不会自动跳到列表里的下一个视频。保存完成后放行。手动翻页/跳转不受影响。
 
 ### 第 3 步：看结果
 
-成品是**一个 MP4 文件**，视频 + 音频两条轨都在（常见 H.264 + AAC，编码原样保留），普通播放器直接能播。
+成品是**一个 MP4 文件**，视频 + 音频两条轨都在（常见 H.264 + AAC，编码原样保留），普通播放器直接能播。YouTube 这类站点成品里的音频是 **MP4 里的 Opus**：VLC / PotPlayer / mpv / ffmpeg / 浏览器都正常；个别播放器（如 QuickTime）对 MP4-Opus 支持不全可能没声音，换播放器即可，文件没坏。
 
 文件名长这样：`发刊词｜从零开始…_1920x1080_912s_366seg_1730000000000.mp4`
 （标题 _ 分辨率 _ 时长 _ 段数 _ 时间戳）
@@ -129,7 +129,7 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 - 第一个是 `true` → 走 MSE，机制上能抓；
 - 第二个是 `false`（或 `undefined`）→ 没有真 DRM，抓到的是明文。
 
-两个都对，基本就能用 FluxVideoDL。再看面板上的容器标签：两轨都是 **fMP4** 才能合轨保存。
+两个都对，基本就能用 FluxVideoDL。再看面板上的容器标签：**视频轨是 fMP4** 就能合轨；音频轨是 WebM/Opus 的会在保存时重封装成 MP4/Opus，不影响保存。
 
 ---
 
@@ -141,8 +141,15 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 |---|---|---|
 | **得到**（aiquan.dedao.cn 课程） | ✅ 完整捕获 + 合轨为可播放 MP4 | 课程走火山引擎 VOD DASH（fMP4），CDN 分发层是**私有加密容器**：传统 m3u8 抓包下载必然花屏。FluxVideoDL 取播放器解密后的明文，成品正常——匿名试看与登录态全片均通过 ffmpeg 完整解码校验（rc=0）。 |
 | **哔哩哔哩**（www.bilibili.com） | ✅ 完整捕获 + 合轨（自动化 e2e 验收） | DASH fMP4，常见 H.264 + AAC。多 P 视频有换片检测与时长冻结，进入下一 P 的分片不会混进成品。 |
-| **YouTube**（www.youtube.com） | ⚠️ 能捕获明文，混合封装暂不支持合轨 | 实测普通视频无 DRM（`mediaKeys=false`），明文分片能收到；但实测样本为**混合封装**（视频 MP4/AV1 + 音频 WebM/Opus），音频轨不是 fMP4，无法合轨保存。v1.4.0 起面板直接标明容器、禁用保存并给出明确原因，加速也被同一闸门拦下，不再误报「找不到 moov」。若站点下发纯 fMP4 双轨，机制上可合轨（推断，未在 YouTube 实测该组合）。 |
+| **YouTube**（www.youtube.com） | ✅ 完整捕获 + 合轨为可播放 MP4（v1.5.1 起） | 实测普通视频无 DRM（`mediaKeys=false`），明文分片能收到。YouTube 是**混合封装**：视频轨 fMP4（AV1 / H.264），音频轨 WebM/Opus——音频轨没有 `moov`。v1.5.0 起把 Opus 包原样重封装进 MP4（Opus-in-MP4，**不重编码**），再与视频轨合成一个文件。通俗原理见下方。 |
 | 其他 MSE 站点 | 按三条判据自行判断 | MSE + fMP4 + 明文三条都满足即可抓；面板容器标签会告诉你两轨是不是 fMP4。 |
+
+### YouTube 是怎么抓下来的（通俗版）
+
+1. **守在喂数据的门口。** 播放器不会一次性下载整片，而是把片子切成几秒一小块，一块块交给浏览器的播放接口（`SourceBuffer.appendBuffer`）。插件就装在这个接口上，来一块收一块——收到的是浏览器马上要拿去播的**明文**（这一步在站点解密之后，不是破解）。
+2. **两条轨封装不一样，多做一道搬运。** 视频轨是 MP4（AV1 或 H.264），音频轨却是 WebM（Opus）；WebM 里没有 MP4 那种目录结构，直接拼会失败。所以保存时插件把音频那一包包 Opus **原样搬进 MP4 的壳**（Opus-in-MP4，一个采样都没重编码），再跟视频轨合成一个文件。
+3. **要全片就 16 倍速跑一遍。** 点「加速抓全片」，插件把播放速度提到 16×，播放器为了跟上就得连续取分片，插件顺势收全。只有播放头**真的**卡住 1.5 秒不动时，才把播放头往回挪一点，避免打断播放器手里正在处理的碎片。
+4. **收齐了没有，如实说。** 面板按「已覆盖到第几秒 + 有几处断档」算账，不完整就明说，还能一键补抓缺口。音频轨的起点按整块 Cluster 记（YouTube 实测约 10 秒一块），所以音频的覆盖数字比视频粗一些，这是估算粒度，不是缺了一段。
 
 ---
 
@@ -176,15 +183,16 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 诚实说明：
 
 - 对比基于各类工具的**公开实现路线**，不是逐项实测。
-- **YouTube 上 yt-dlp 更强**（服务端直拉、格式/字幕选择成熟），FluxVideoDL 不占优。FluxVideoDL 的主场是「浏览器能播、但服务端拉不到或拉到的是密文」的站点（例如得到课程的私有加密容器）。
-- FluxVideoDL 独有的实在优势：覆盖/缺口如实报告 + 一键补抓、不重编码、全程本地、抓取期间拦自动连播、不支持的封装格式明确报错不空转（v1.4.0）。
+- **YouTube 上 yt-dlp 依然更全面**（服务端直拉、分辨率/格式/字幕任选、可续传）。FluxVideoDL 从 v1.5.1 起也能把 YouTube 存成可播放 MP4，但它是「跟着播放器收」：站点推多高就收多高，不提供分辨率/字幕挑选。FluxVideoDL 的主场仍是「浏览器能播、但服务端拉不到或拉到的是密文」的站点（例如得到课程的私有加密容器）。
+- FluxVideoDL 独有的实在优势：覆盖/缺口如实报告 + 一键补抓、不重编码、全程本地、抓取期间拦自动连播、音频轨 WebM/Opus 自动重封装（v1.5.0）、不支持的封装格式明确报错不空转（v1.4.0）。
 
 ---
 
 ## 九、已知限制（说在前面，不让你白折腾）
 
 - **只支持 MSE 播放的视频**。页面里直接写 `<video src="xxx.mp4">` 的直链源，抓不到。
-- **只支持碎片化 MP4（fMP4）**（分片里有 `moov`/`moof`/`mdat`）。HLS 的 `.ts` 分片、WebM/Matroska 分片合不了轨。v1.4.0 起：面板直接标明每轨容器（fMP4 / WebM / 未知封装）；确认为 WebM 时**禁用保存按钮**并给出明确原因，加速也会被同一闸门拦下（不再空转），报错不再是误导性的「找不到 moov」。
+- **视频轨必须是碎片化 MP4（fMP4）**（分片里有 `moov`/`moof`/`mdat`）。HLS 的 `.ts` 分片、WebM/Matroska **视频**轨合不了轨；**音频**轨是 WebM/Opus 时自 v1.5.0 起会自动重封装进 MP4（YouTube 就靠这条）。v1.4.0 起：面板直接标明每轨容器（fMP4 / WebM / 未知封装）；视频轨确认为 WebM 时**禁用保存按钮**并给出明确原因，加速也会被同一闸门拦下（不再空转），报错不再是误导性的「找不到 moov」。
+- **MP4 里的 Opus 不是所有播放器都认**：YouTube 成品音频是 Opus（不重编码，音质无损），VLC / PotPlayer / mpv / ffmpeg / 浏览器都正常；QuickTime 等可能没声音，换播放器即可，文件没坏。
 - **抓取期间禁止自动连播**（v1.4.0）：有分片且未保存时，插件拦截 `ended` 事件并在片尾前 0.35 秒主动暂停，防止自动跳到列表下一个视频把分片混进成品；保存完成后放行连播。手动翻页/跳转不拦。
 - **真 DRM（Widevine / FairPlay / CENC）不解**。那种页面送到插件手里的是密文，本工具不碰，也不出可播放文件。
 - **站点放多少，才能存多少**。未登录或试看时站点只推预览片段，成品就只有预览那一段——这不是插件能绕过的。
@@ -325,11 +333,11 @@ Fragments are collected in your browser's local environment, assembled locally, 
 
 ### Step 1: Install
 
-1. Open the [Releases page](https://github.com/kizemo/FluxVideoDL/releases) and download `fluxvideodl-v1.4.0.zip`;
-2. Unzip to get a `FluxVideoDL-v1.4.0` folder;
+1. Open the [Releases page](https://github.com/kizemo/FluxVideoDL/releases) and download the topmost `fluxvideodl-v*.zip`;
+2. Unzip to get a `FluxVideoDL-v*` folder (`*` is the version shown on that page);
 3. Open `edge://extensions` (or `chrome://extensions` in Chrome);
 4. Turn on **Developer mode** (top right);
-5. Click **Load unpacked** and select the `FluxVideoDL-v1.4.0` folder;
+5. Click **Load unpacked** and select the extracted `FluxVideoDL-v*` folder;
 6. Pin the icon to the toolbar.
 
 > Requires Edge / Chrome **111+** (the extension uses `world: "MAIN"` content scripts). Verified locally on Edge 156.
@@ -349,13 +357,13 @@ Fragments are collected in your browser's local environment, assembled locally, 
 4. Panel says "N gaps" → click **Re-capture gaps**, then save;
 5. Click **Save as MP4** — the file lands in your browser's download folder.
    - To choose the location, tick "Show 'Save As' dialog" at the bottom of the popup.
-   - If the panel shows a red "fragments are not pure MP4 (fMP4), cannot merge" warning, the save button is disabled — the site's container format is unsupported; see Section 6.
+   - A red "fragments are not pure MP4 (fMP4), cannot merge" warning disables saving: the **video track** must be fMP4. A WebM/Opus audio track is fine — it is re-wrapped into MP4/Opus at save time (YouTube), see Section 6.
 
 > During capture (fragments present and not yet saved), the extension **blocks auto-play**: reaching the end won't auto-advance to the next video in the list. After saving, auto-play is allowed again. Manual navigation is unaffected.
 
 ### Step 3: Check the result
 
-The output is **one MP4 file** with both video and audio tracks (commonly H.264 + AAC, codecs preserved), playable in any normal player.
+The output is **one MP4 file** with both video and audio tracks (commonly H.264 + AAC, codecs preserved), playable in any normal player. On sites like YouTube the audio inside is **Opus in MP4**: VLC / PotPlayer / mpv / ffmpeg / browsers handle it; a few players (QuickTime) do not support MP4-Opus and may stay silent — switch player, the file is fine.
 
 Filename looks like: `Title_1920x1080_912s_366seg_1730000000000.mp4`
 (title _ resolution _ duration _ segment count _ timestamp)
@@ -375,7 +383,7 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 - First is `true` → MSE, mechanically capturable;
 - Second is `false` (or `undefined`) → no real DRM, what you capture is plaintext.
 
-Both correct → FluxVideoDL generally works. Then check the panel's container labels: both tracks must be **fMP4** to merge and save.
+Both correct → FluxVideoDL generally works. Then check the panel container labels: a **fMP4 video track** is what merging needs; a WebM/Opus audio track is re-wrapped to MP4/Opus at save time and does not block saving.
 
 ---
 
@@ -387,8 +395,15 @@ No "supported sites list" is maintained — capturability depends only on the me
 |---|---|---|
 | **Dedao** (aiquan.dedao.cn courses) | ✅ Full capture + merged into playable MP4 | Courses use Volcano Engine VOD DASH (fMP4) with a **private encrypted container at the CDN layer**: traditional m3u8 sniffing downloads produce garbled video. FluxVideoDL takes the player-decrypted plaintext; output plays normally — both anonymous preview and logged-in full video passed complete ffmpeg decode verification (rc=0). |
 | **Bilibili** (www.bilibili.com) | ✅ Full capture + merge (automated e2e acceptance) | DASH fMP4, commonly H.264 + AAC. Multi-part videos have part-switch detection and duration freezing; next-part fragments don't contaminate the output. |
-| **YouTube** (www.youtube.com) | ⚠️ Plaintext capturable; mixed containers not mergeable yet | Tested ordinary videos have no DRM (`mediaKeys=false`) and plaintext fragments are collected; but the tested sample uses a **mixed container** (video MP4/AV1 + audio WebM/Opus). The audio track isn't fMP4, so merge-save is unsupported. Since v1.4.0 the panel labels the container, disables save with a clear reason, and the same gate blocks turbo — no more misleading "moov not found". If a site serves pure fMP4 dual tracks, merging is mechanically possible (inferred; that combination not tested on YouTube). |
+| **YouTube** (www.youtube.com) | ✅ Full capture + merged into playable MP4 (since v1.5.1) | Tested ordinary videos have no DRM (`mediaKeys=false`) and plaintext fragments are collected. YouTube uses **mixed containers**: video fMP4 (AV1 / H.264), audio WebM/Opus — the audio track has no `moov`. Since v1.5.0 the Opus packets are re-wrapped into MP4 as-is (Opus-in-MP4, **no re-encoding**), then muxed with the video track. Plain-language walkthrough below. |
 | Other MSE sites | Judge by the three conditions | MSE + fMP4 + plaintext → capturable; the panel's container labels tell you whether both tracks are fMP4. |
+
+### How YouTube capture works (plain language)
+
+1. **Stand at the doorway where data is fed.** The player does not download the whole file at once; it slices the video into a few-seconds chunks and hands them one by one to the browser playback interface (`SourceBuffer.appendBuffer`). FluxVideoDL hooks exactly that interface and collects each chunk — the **plaintext** the browser is about to play (downstream of the site decryption, not breaking it).
+2. **Two tracks, two containers, one extra move.** The video track is MP4 (AV1 or H.264) while the audio track is WebM (Opus); WebM lacks the MP4 directory structure, so plain concatenation fails. At save time the extension moves each Opus packet **into an MP4 shell unchanged** (Opus-in-MP4, not a single sample re-encoded), then muxes it with the video track into one file.
+3. **For the whole thing, run at 16x.** Turbo capture sets playback to 16x so the player keeps requesting fragments and the extension collects them all. Only when the playhead is **truly** stuck for 1.5 s does it nudge back slightly, to avoid interrupting the fragment the player is handling.
+4. **Report completeness honestly.** The panel tracks "covered up to second N, with M gaps" and says so when incomplete, with one-click gap re-capture. Audio start points are recorded per Cluster (about 10 s each on YouTube), so the audio coverage figure is coarser than video — that is estimate granularity, not a missing section.
 
 ---
 
@@ -422,15 +437,16 @@ If a site uses browser EME real DRM (Widevine / FairPlay / CENC), decryption hap
 Honest notes:
 
 - Comparison is based on each tool's **public implementation approach**, not item-by-item testing.
-- **yt-dlp is stronger on YouTube** (mature server-side pulling, format/subtitle selection); FluxVideoDL doesn't win there. FluxVideoDL's home ground is sites where "the browser can play it, but server-side pulling fails or yields ciphertext" (e.g. Dedao's private encrypted container).
-- FluxVideoDL's unique practical advantages: honest coverage/gap reporting + one-click gap re-capture, no re-encoding, fully local, auto-play blocking during capture, and clear errors instead of idle spinning for unsupported containers (v1.4.0).
+- **yt-dlp is still more complete on YouTube** (server-side pulling, any resolution/format/subtitle, resumable). Since v1.5.1 FluxVideoDL also saves YouTube as a playable MP4, but it captures through the player: whatever the site serves is what you get, with no resolution or subtitle picker. The home ground remains sites where the browser can play it but server-side pulling fails or yields ciphertext (e.g. the Dedao private encrypted container).
+- FluxVideoDL practical advantages: honest coverage/gap reporting + one-click gap re-capture, no re-encoding, fully local, auto-play blocking during capture, automatic WebM/Opus audio re-wrapping (v1.5.0), and clear errors instead of idle spinning for unsupported containers (v1.4.0).
 
 ---
 
 ## 9. Known limitations (stated upfront so you don't waste time)
 
 - **MSE-played videos only.** Direct `<video src="xxx.mp4">` sources can't be captured.
-- **Fragmented MP4 (fMP4) only** (fragments contain `moov`/`moof`/`mdat`). HLS `.ts` fragments and WebM/Matroska fragments can't be merged. Since v1.4.0: the panel labels each track's container (fMP4 / WebM / unknown); confirmed WebM **disables the save button** with a clear reason, the same gate blocks turbo (no idle spinning), and the error is no longer the misleading "moov not found".
+- **The video track must be fragmented MP4 (fMP4)** (fragments contain `moov`/`moof`/`mdat`). HLS `.ts` fragments and WebM/Matroska **video** tracks cannot be merged; a WebM/Opus **audio** track is automatically re-wrapped into MP4 since v1.5.0 (that is what makes YouTube work). Since v1.4.0: the panel labels each track container (fMP4 / WebM / unknown); a confirmed WebM video track **disables saving** with a clear reason, the same gate blocks turbo (no idle spinning), and the error is no longer the misleading "moov not found".
+- **Opus in MP4 is not universal**: YouTube output audio is Opus (no re-encoding, no quality loss); VLC / PotPlayer / mpv / ffmpeg / browsers are fine, while QuickTime and a few others may stay silent — switch player, the file is not broken.
 - **Auto-play blocked during capture** (v1.4.0): while fragments exist and aren't saved, the extension intercepts the `ended` event and proactively pauses 0.35 s before the end, preventing auto-advance to the next list video from contaminating the output; after saving, auto-play is allowed. Manual navigation isn't blocked.
 - **Real DRM (Widevine / FairPlay / CENC) is not decrypted.** Such pages feed ciphertext to the extension; this tool doesn't touch it and produces no playable file.
 - **You can only save what the site serves.** Logged-out or preview modes may only push preview fragments — the output is just that preview; the extension can't bypass this.

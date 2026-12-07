@@ -38,10 +38,10 @@
    - 插件把播放速度调到 16 倍；**只有真的卡住**（播放头 1.5 秒不动）才把播放头挪到**已缓冲前沿内侧 1.5 秒**，避免打断播放器正在下载的分片
    - 如果中途发现某段时间没抓到（**缺口**），优先把播放头挪到缺口起点让播放器补发
    - 覆盖到片尾且没有缺口后，状态栏才会提示「全片已覆盖完整」
-   - 若某轨被确认为 **WebM（非 fMP4）**，加速会**立即中止并明确报错**——这类分片无法合轨，继续加速只会空转（v1.4.0）
+   - 若**视频轨**被确认为 **WebM（非 fMP4）**，加速会**立即中止并明确报错**——这类分片无法合轨，继续加速只会空转（v1.4.0）；音频轨是 WebM/Opus 不阻断（YouTube 属于这一类，v1.5.1）
 4. 如果状态栏提示「抓取不完整：缺 N 处」→ 点「**补抓缺口**」补那一段，补完再保存
 5. 点「**保存为 MP4**」→ 文件直接落到浏览器的下载目录
-   - 若该站分片不是纯 fMP4（例如 YouTube 的音频轨是 WebM），保存按钮会被**禁用**并说明原因（v1.4.0）
+   - 视频轨不是纯 fMP4 时保存按钮会被**禁用**并说明原因（v1.4.0）；音频轨是 WebM/Opus（YouTube 就是）不影响保存，保存时自动重封装成 MP4/Opus（v1.5.0）
    - 想自己选位置：勾选弹窗底部的「保存时弹出『另存为』对话框」
    - 文件名形如 `标题_1920x1080_912s_366seg_1730000000000.mp4`
 6. 弹出面板里还能「清空缓冲」，重新抓
@@ -78,6 +78,23 @@
    所以要**按 `trak` 的原始 track_ID 去挑对应的 `trex`**，不能 blind 取第一个，否则播放器和 ffmpeg 都会报 `trun track id unknown`。
 2. 每段 `moof` 里的 `tfhd` 已经写明自己的 `track_ID`，`tfdt` 携带各轨自己的绝对解码时间 → 两轨分片天然可拼接，不用改分片。
 3. 播放器回看/重拉时会把同一段**再 append 一次** → 合并前按 `(tfdt, mdat 长度)` 判重，否则输出会错乱。
+
+## v1.5.2：修「保存为 MP4 时信息栏闪一下红」
+
+真机报告：点「保存为 MP4」时信息栏先闪一下浅红底的报错，随即变成绿色的「已保存」，文件本身正常。
+
+根因：`doSave()` 保存成功后把「抓取并不完整」写进了 `state.lastError`；弹窗里 `lastError` 的判定优先于 `saved`，于是先按报错渲染成红底，紧接着下载桥回执 `XG_SAVED` 把 `lastError` 清空，界面才转绿。YouTube 的音频轨按 Cluster 记覆盖，`coverageComplete` 常为 false，所以每次保存都会闪。
+
+修法：把「已保存但不完整」拆到独立字段 `saveWarning`，弹窗用「绿色已保存 + 中性附注」呈现，真实错误仍优先；保存成功那次上报不再覆盖附注。契约夹具 `scripts/67-save-note-fixture.js`（正样本 6/6，负控 3 条必须 FAIL）。
+
+## v1.5.1：加速抓全片在混合封装下可用
+
+- 闸门不再「任一轨 WebM 就拦」，改为判断该轨是否真的挡住加速（`xg-timeline.js` 的 `accelerateGate`）。
+- WebM 音频轨的覆盖此前恒为 0（WebM 分片没有 `moof`/`tfdt`，算不出起点）。新增 `webm.js` 的 `probeTimeline`，直接读 EBML Cluster 时间码得到起点，并给出精确流尾。
+
+## v1.5.0：WebM 音频轨重封装成 MP4/Opus
+
+YouTube 是混合封装：视频 `video/mp4; av01`，音频 `audio/webm; opus`。旧版「任一轨 WebM 就拦」把 YouTube 一并挡死。v1.5.0 起 `webm.js` 把 Opus 包原样搬进 MP4（不重编码），再与视频轨合轨。
 
 ## v1.4.0：拦自动连播 + 混合封装明确报错
 
@@ -184,7 +201,7 @@
 - 只支持 **fragmented MP4** 分片：`merge.js` 只认 `moov/moof/mdat/styp/sidx/free/emsg`。
   **WebM/Matroska（EBML）分片**：v1.4.0 起在抓取时逐块识别，确认为 WebM 轨时弹窗禁用保存、
   加速立即中止，并给出明确的「无法合轨」报错（不再报误导性的「找不到 moov」）。
-  YouTube 实测的混合封装（视频 MP4/AV1 + 音频 WebM/Opus）即属此类：明文分片能捕获，但暂不支持合轨。
+  YouTube 实测的混合封装（视频 MP4/AV1 + 音频 WebM/Opus）自 v1.5.0 起已支持：音频的 Opus 包原样重封装进 MP4（Opus-in-MP4）再合轨；v1.5.1 起这类轨不再拦加速。
   残留局限：未被识别为 webm 的其他非 fMP4 容器（如 MPEG-TS）没有 `tfdt`，覆盖核算同样为 0，
   加速仍可能空转——闸门只拦**确认的** webm，保存时由合轨器兜底报错
 - 真 DRM（Widevine/FairPlay，CENC）页面：`appendBuffer` 收到的是**密文**，本扩展不解密、不合出可播放文件
@@ -242,10 +259,10 @@ Save the video **currently playing in a web page** as an MP4, in one click.
    - Playback speed is set to 16×; the playhead is moved to **1.5 s inside the buffered frontier** only when it is **truly stuck** (no movement for 1.5 s), so segments the player is actively downloading are not interrupted
    - If a time range was missed (**gap**), the playhead is moved to the gap start first so the player re-fetches it
    - Only when coverage reaches the end with no gaps does the status bar say "full video covered"
-   - If a track is confirmed to be **WebM (non-fMP4)**, turbo **aborts immediately with a clear error** — such segments cannot be muxed, and continuing would just spin forever (v1.4.0)
+   - If the **video track** is confirmed **WebM (non-fMP4)**, turbo **aborts immediately with a clear error** — such segments cannot be muxed (v1.4.0); a WebM/Opus audio track no longer blocks anything (YouTube, v1.5.1)
 4. If the status says "incomplete: N gap(s)" → click "**Fill gaps**", then save
 5. Click "**Save as MP4**" → the file lands directly in the browser's download directory
-   - If the site's segments are not pure fMP4 (e.g. YouTube's audio track is WebM), the save button is **disabled** with an explanation (v1.4.0)
+   - If the video track is not pure fMP4 the save button is **disabled** with an explanation (v1.4.0); a WebM/Opus audio track (YouTube) does not block saving — it is re-wrapped to MP4/Opus at save time (v1.5.0)
    - To choose the location yourself: tick "Show 'Save as' dialog when saving" at the bottom of the popup
    - File names look like `Title_1920x1080_912s_366seg_1730000000000.mp4`
 6. The popup also offers "Clear buffer" to start over
@@ -281,6 +298,23 @@ Pitfalls (all handled; details in [`../docs/技术说明.md`](../docs/技术说�
    So the matching `trex` must be **picked by the `trak`'s original track_ID** — never blindly take the first one, or both players and ffmpeg report `trun track id unknown`.
 2. Each `moof`'s `tfhd` already states its own `track_ID`, and `tfdt` carries each track's own absolute decode time → segments of the two tracks concatenate naturally; no segment rewriting needed.
 3. On seek-back / re-fetch the player **appends the same segment again** → dedupe by `(tfdt, mdat length)` before merging, or the output gets scrambled.
+
+## v1.5.2: fix the red flash on "Save as MP4"
+
+Real-device report: clicking Save as MP4 flashes a light-red error line in the panel, then turns green "saved"; the file itself is fine.
+
+Root cause: after a successful save `doSave()` wrote "capture incomplete" into `state.lastError`; the popup checks `lastError` before `saved`, so it rendered as an error first, and the bridge reply (`XG_SAVED`) then cleared `lastError`, turning the panel green. YouTube audio coverage is counted per Cluster, so `coverageComplete` is often false and every save flashed.
+
+Fix: "saved but incomplete" moved to its own field `saveWarning`; the popup renders green success plus a neutral note, real errors still win, and the success report no longer overwrites the note. Contract fixture `scripts/67-save-note-fixture.js` (positive 6/6, negative controls must FAIL).
+
+## v1.5.1: turbo capture works with mixed containers
+
+- The gate no longer blocks on any WebM track; it decides whether that track really blocks turbo (`accelerateGate` in `xg-timeline.js`).
+- WebM audio coverage was always 0 (WebM segments have no `moof`/`tfdt`, so no start times). `probeTimeline` in `webm.js` now reads EBML Cluster timecodes for starts and reports an exact stream end.
+
+## v1.5.0: WebM audio re-wrapped into MP4/Opus
+
+YouTube uses mixed containers: video `video/mp4; av01`, audio `audio/webm; opus`. The old block-on-any-WebM rule blocked YouTube entirely. Since v1.5.0 `webm.js` moves Opus packets into MP4 unchanged (no re-encoding) and muxes with the video track.
 
 ## v1.4.0: block autoplay-next + clear errors for mixed containers
 
@@ -387,7 +421,7 @@ and [`../docs/handoff-xg-video-saver.md`](../docs/handoff-xg-video-saver.md).
 - Only **fragmented MP4** segments: `merge.js` recognizes `moov/moof/mdat/styp/sidx/free/emsg` only.
   **WebM/Matroska (EBML) segments**: since v1.4.0 they are detected per chunk during capture; when a track is confirmed WebM the popup disables saving,
   turbo aborts immediately, and a clear "cannot mux" error is shown (no more misleading "no moov found").
-  YouTube's observed mixed containers (video MP4/AV1 + audio WebM/Opus) fall into this category: plaintext segments are captured, but muxing is not yet supported.
+  YouTube mixed containers (video MP4/AV1 + audio WebM/Opus) are supported since v1.5.0: Opus packets are re-wrapped into MP4 (Opus-in-MP4) before muxing; since v1.5.1 such tracks no longer block turbo.
   Residual limitation: other non-fMP4 containers not identified as webm (e.g. MPEG-TS) also lack `tfdt`, so coverage stays 0
   and turbo may still spin — the gate blocks only **confirmed** webm; the muxer provides the fallback error at save time
 - True DRM (Widevine/FairPlay, CENC) pages: `appendBuffer` receives **ciphertext**; this extension does not decrypt and cannot produce a playable file
