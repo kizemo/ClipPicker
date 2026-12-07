@@ -1,8 +1,12 @@
-# 拾片人 ClipPicker
+<a id="top"></a>
+
+# FluxVideoDL
 
 **把网页里正在播的视频，原样存成一个能离线播放的 MP4。**
 
-一句话解释：网页上能播的视频，ClipPicker 就能把它收下来变成文件。
+一句话解释：网页上能播的视频，FluxVideoDL 就能把它收下来变成文件。
+
+中文 | [English](#english)
 
 ---
 
@@ -14,11 +18,11 @@
 - 反复回看某一段；
 - 给自己留一份离线笔记的素材。
 
-ClipPicker 就是干这件事的：它不重新下载一遍，而是**在浏览器已经在播放的时候，顺手把流下来的视频碎片收好**，最后帮你拼成一个正常的 MP4 文件。
+FluxVideoDL 就是干这件事的：它不重新下载一遍，而是**在浏览器已经在播放的时候，顺手把流下来的视频碎片收好**，最后帮你拼成一个正常的 MP4 文件。
 
 一句话对照表：
 
-| 你想要的 | ClipPicker 做的 |
+| 你想要的 | FluxVideoDL 做的 |
 |---|---|
 | 存成文件 | 把视频流拼成一个双轨 MP4，丢进下载目录 |
 | 画质不打折 | **不重新编码**，视频流和音频流原样搬运 |
@@ -31,7 +35,7 @@ ClipPicker 就是干这件事的：它不重新下载一遍，而是**在浏览�
 
 浏览器播网络视频，一般不是一次性把整个文件下完，而是**切成很多小碎片，一块一块喂给播放器**。这条流水线在浏览器里叫 **MSE**（Media Source Extensions）。
 
-ClipPicker 就站在这条流水线旁边：
+FluxVideoDL 就站在这条流水线旁边：
 
 1. 在视频刚要播的时候，钩住"往播放器里送碎片"那个接口；
 2. 把送出来的碎片**原样收下来**（存进内存/IndexedDB）；
@@ -40,7 +44,7 @@ ClipPicker 就站在这条流水线旁边：
 
 两个关键点：
 
-- **不重新编码**。视频还是原来的 H.264，音频还是原来的 AAC，字节级搬运，所以不花时间、不掉画质。
+- **不重新编码**。视频和音频的编码原样保留（常见 H.264 + AAC），字节级搬运，所以不花时间、不掉画质。
 - **只收浏览器自己已经解出来的明文**。它不碰加密算法、不伪造授权请求、不解密 DRM 内容。浏览器能播，插件才收得到；浏览器拿的是密文，插件也不会去破。
 
 ---
@@ -60,7 +64,7 @@ ClipPicker 就站在这条流水线旁边：
 三条都满足，基本就能抓。
 
 **3. 老实告诉你抓全了没**
-以前不少工具只会在那儿喊"下载完成"，结果打开一看缺了三分钟。ClipPicker 的面板上有一行 **"覆盖 / 缺口"**：视频轨和音频轨各覆盖到第几秒、发现几处断档，实时更新。覆盖到片尾且一处缺口都没有，才会提示抓完整。**不完整就如实说不完整**，还能一键"补抓缺口"只补那一段。
+以前不少工具只会在那儿喊"下载完成"，结果打开一看缺了三分钟。FluxVideoDL 的面板上有一行 **"覆盖 / 缺口"**：视频轨和音频轨各覆盖到第几秒、发现几处断档，实时更新。覆盖到片尾且一处缺口都没有，才会提示抓完整。**不完整就如实说不完整**，还能一键"补抓缺口"只补那一段。
 
 **4. 全程在你电脑上**
 碎片在你浏览器的本地环境里收、在本地拼、落地成本地文件。不上传、不经过任何第三方服务器。
@@ -71,11 +75,11 @@ ClipPicker 就站在这条流水线旁边：
 
 ### 第 1 步：装上
 
-1. 打开 [Releases 页面](https://github.com/kizemo/ClipPicker/releases)，下载 `clippicker-v1.3.0.zip`；
-2. 解压，得到一个 `ClipPicker-v1.3.0` 文件夹；
+1. 打开 [Releases 页面](https://github.com/kizemo/FluxVideoDL/releases)，下载 `fluxvideodl-v1.4.0.zip`；
+2. 解压，得到一个 `FluxVideoDL-v1.4.0` 文件夹；
 3. 打开 `edge://extensions`（Chrome 是 `chrome://extensions`）；
 4. 右上角打开「**开发人员模式**」；
-5. 点「**加载解压缩的扩展**」，选中刚才那个 `ClipPicker-v1.3.0` 文件夹；
+5. 点「**加载解压缩的扩展**」，选中刚才那个 `FluxVideoDL-v1.4.0` 文件夹；
 6. 建议把它的图标拖到工具栏上固定住。
 
 > 需要 Edge / Chrome **111 及以上**（扩展用了 `world: "MAIN"` 的内容脚本）。本机验证环境：Edge 156。
@@ -83,20 +87,25 @@ ClipPicker 就站在这条流水线旁边：
 ### 第 2 步：抓
 
 1. 打开你要保存的视频页面，**点一下让它开始播**（不播是抓不到的）；
-2. 点工具栏上的「拾片人」图标，面板会显示：
-   - 视频轨 / 音频轨：已经收到多少字节、几段碎片
+2. 点工具栏上的「FluxVideoDL」图标，面板会显示：
+   - 视频轨 / 音频轨：已经收到多少字节、几段碎片、**容器格式（fMP4 / WebM / 未知封装）**
    - 时长、分辨率、当前播到哪、缓冲到哪
    - **覆盖 / 缺口**：够不够全
+   - **已拦自动连播 N 次**：抓取期间插件替你挡下的自动连播次数
 3. 想抓**完整**的一集，点「**加速抓全片（16×）**」。
    - 页面会以 16 倍速往前走，这是正常的；
    - 它只在**真的卡住**（播放头 1.5 秒不动）时，才把播放头往回挪一点，避免打断播放器正在下的碎片；
+   - 如果该站分片不是纯 fMP4（例如音频轨是 WebM），加速会被闸门直接拦下并说明原因，不会空转。
 4. 面板提示"缺 N 处"→ 点「**补抓缺口**」，专门补那一段，补完再存；
 5. 点「**保存为 MP4**」，文件直接落在浏览器的下载目录。
    - 想自己选位置，就勾上弹窗底部的「保存时弹出『另存为』对话框」。
+   - 若面板红字提示「该站分片不是纯 MP4(fMP4)，无法合轨」，保存按钮已禁用——该站封装格式不支持，原因见第六节。
+
+> 抓取期间（有分片且未保存）插件会**拦住自动连播**：播到片尾不会自动跳到列表里的下一个视频。保存完成后放行。手动翻页/跳转不受影响。
 
 ### 第 3 步：看结果
 
-成品是**一个 MP4 文件**，视频（H.264）+ 音频（AAC）两条轨都在，普通播放器直接能播。
+成品是**一个 MP4 文件**，视频 + 音频两条轨都在（常见 H.264 + AAC，编码原样保留），普通播放器直接能播。
 
 文件名长这样：`发刊词｜从零开始…_1920x1080_912s_366seg_1730000000000.mp4`
 （标题 _ 分辨率 _ 时长 _ 段数 _ 时间戳）
@@ -116,14 +125,63 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 - 第一个是 `true` → 走 MSE，机制上能抓；
 - 第二个是 `false`（或 `undefined`）→ 没有真 DRM，抓到的是明文。
 
-两个都对，基本就能用 ClipPicker。
+两个都对，基本就能用 FluxVideoDL。再看面板上的容器标签：两轨都是 **fMP4** 才能合轨保存。
 
 ---
 
-## 六、已知限制（说在前面，不让你白折腾）
+## 六、适用平台举例（实测）
+
+不维护"支持站点名单"——能不能抓只看机制（第五节）。下面是几个有实测证据的例子：
+
+| 平台 | 实测结果 | 说明 |
+|---|---|---|
+| **得到**（aiquan.dedao.cn 课程） | ✅ 完整捕获 + 合轨为可播放 MP4 | 课程走火山引擎 VOD DASH（fMP4），CDN 分发层是**私有加密容器**：传统 m3u8 抓包下载必然花屏。FluxVideoDL 取播放器解密后的明文，成品正常——匿名试看与登录态全片均通过 ffmpeg 完整解码校验（rc=0）。 |
+| **哔哩哔哩**（www.bilibili.com） | ✅ 完整捕获 + 合轨（自动化 e2e 验收） | DASH fMP4，常见 H.264 + AAC。多 P 视频有换片检测与时长冻结，进入下一 P 的分片不会混进成品。 |
+| **YouTube**（www.youtube.com） | ⚠️ 能捕获明文，混合封装暂不支持合轨 | 实测普通视频无 DRM（`mediaKeys=false`），明文分片能收到；但实测样本为**混合封装**（视频 MP4/AV1 + 音频 WebM/Opus），音频轨不是 fMP4，无法合轨保存。v1.4.0 起面板直接标明容器、禁用保存并给出明确原因，加速也被同一闸门拦下，不再误报「找不到 moov」。若站点下发纯 fMP4 双轨，机制上可合轨（推断，未在 YouTube 实测该组合）。 |
+| 其他 MSE 站点 | 按三条判据自行判断 | MSE + fMP4 + 明文三条都满足即可抓；面板容器标签会告诉你两轨是不是 fMP4。 |
+
+---
+
+## 七、为什么传统 m3u8 下载会花屏，而这里不会
+
+### 花屏是怎么来的
+
+不少站点（例如得到课程）在 CDN 分发层对视频分片做了**私有加密**：直接抓 m3u8 播放列表、把分片下下来，拿到的是**密文**。传统 m3u8 下载插件（猫抓类嗅探工具）把这些密文分片原样拼接成文件，播放器解不出来 → **花屏、绿屏、马赛克**。有的站点还对播放列表地址做签名校验，换个格式参数直接 401。
+
+### FluxVideoDL 为什么不花屏
+
+浏览器要正常播放，就**必须先把这些分片解密**——站点自己的播放器 JS 完成解密，再把**明文**喂给 MSE。FluxVideoDL 钩住的正是「喂给播放器」这个接口（`SourceBuffer.appendBuffer`），收下来的是**解密之后的明文**。所以成品天然能正常播放。
+
+**这不是破解加密**：插件不碰加密算法、不伪造授权、不解密任何内容，只是站在解密环节的下游收明文。浏览器能播，插件才收得到；浏览器拿到的是密文，插件也收不到可用的东西。
+
+### 边界：真 DRM 不支持
+
+如果站点走的是浏览器 EME 真 DRM（Widevine / FairPlay / CENC），解密在闭源 CDM 内部完成，喂给 MSE 的仍是密文——这种页面 `video.mediaKeys` 非空，FluxVideoDL 抓不到可播放内容，也**不尝试**破解。得到课程不属于这一类（实测 `mediaKeys=false`，解密在播放器侧完成），所以能抓。
+
+---
+
+## 八、与常见下载工具的对比
+
+| 工具类型 | 代表 | 原理 | 在加密站点上的表现 | FluxVideoDL 的差异 |
+|---|---|---|---|---|
+| m3u8 嗅探下载 | 猫抓 / FetchV / N_m3u8DL-RE 等 | 嗅探播放列表地址，直接从 CDN 拉分片 | 拉到密文 → 花屏；签名地址改参数 → 401 | 取播放器解密后的明文，不花屏 |
+| 服务端直拉 | yt-dlp / you-get | 模拟客户端请求站点接口 | 依赖接口逆向，站点改版即失效；私有加密容器拿不到明文 | 不逆向接口，浏览器能播就能收；登录态天然可用 |
+| 录屏 | OBS / EV 录屏等 | 实时录屏 + 重编码 | 不受加密影响，但耗时等于片长、画质有损 | 16× 加速抓取、不重编码、原画质 |
+| DRM 去除类 | 各类「解密下载」工具 | 逆向 CDM / 提取密钥 | 法律与稳定性风险 | 明确不做 DRM，只收明文 |
+
+诚实说明：
+
+- 对比基于各类工具的**公开实现路线**，不是逐项实测。
+- **YouTube 上 yt-dlp 更强**（服务端直拉、格式/字幕选择成熟），FluxVideoDL 不占优。FluxVideoDL 的主场是「浏览器能播、但服务端拉不到或拉到的是密文」的站点（例如得到课程的私有加密容器）。
+- FluxVideoDL 独有的实在优势：覆盖/缺口如实报告 + 一键补抓、不重编码、全程本地、抓取期间拦自动连播、不支持的封装格式明确报错不空转（v1.4.0）。
+
+---
+
+## 九、已知限制（说在前面，不让你白折腾）
 
 - **只支持 MSE 播放的视频**。页面里直接写 `<video src="xxx.mp4">` 的直链源，抓不到。
-- **只支持碎片化 MP4**（分片里有 `moov`/`moof`/`mdat`）。HLS 的 `.ts` 分片、WebM/Matroska 分片合不了轨，会直接报错。
+- **只支持碎片化 MP4（fMP4）**（分片里有 `moov`/`moof`/`mdat`）。HLS 的 `.ts` 分片、WebM/Matroska 分片合不了轨。v1.4.0 起：面板直接标明每轨容器（fMP4 / WebM / 未知封装）；确认为 WebM 时**禁用保存按钮**并给出明确原因，加速也会被同一闸门拦下（不再空转），报错不再是误导性的「找不到 moov」。
+- **抓取期间禁止自动连播**（v1.4.0）：有分片且未保存时，插件拦截 `ended` 事件并在片尾前 0.35 秒主动暂停，防止自动跳到列表下一个视频把分片混进成品；保存完成后放行连播。手动翻页/跳转不拦。
 - **真 DRM（Widevine / FairPlay / CENC）不解**。那种页面送到插件手里的是密文，本工具不碰，也不出可播放文件。
 - **站点放多少，才能存多少**。未登录或试看时站点只推预览片段，成品就只有预览那一段——这不是插件能绕过的。
 - **未登录时的完整时长上限未知**（插件不绕站点限制）。
@@ -132,15 +190,15 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 
 ---
 
-## 七、给谁用
+## 十、给谁用
 
 ✅ 适合：自己买了课 / 自己有权限看的内容，想离线复习；公开课、公开视频；需要留存一份自己有权观看的素材。
 
-❌ 不适合：想拿来看没付费的片子；想二次传播；需要对岸的加密内容。
+❌ 不适合：想拿来看没付费的片子；想二次传播；需要破解加密才能看的内容。
 
 ---
 
-## 八、合规提示
+## 十一、合规提示
 
 - 本工具只捕获**你当前账号有权观看**的内容，仅用于个人离线学习 / 离线复习。
 - 不用于绕过付费墙、不伪造授权请求、不做 DRM 逆向、不传播受版权保护的内容、不用于任何商业用途。
@@ -148,7 +206,7 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 
 ---
 
-## 九、开发者：目录结构
+## 十二、开发者：目录结构
 
 ```
 extension/            扩展本体（MV3，Edge / Chrome 111+）
@@ -173,6 +231,7 @@ evidence/fixture/    夹具跑出来的报告（JSON）
 node scripts/33-timeline-fixture.js   # 时间轴分代/重定基：11 条路径，含坏样本
 node scripts/39-guard-fixture.js       # 合轨期时间轴守卫：好样本 / 坏样本 / 关守卫负控
 node scripts/42-switch-fixture.js      # 换片判定：12 条，含负控
+node scripts/46-container-fixture.js   # 容器判别 + 合轨闸门：21 条，含负控
 node scripts/36-analyze-mp4.js <某个.mp4>   # 看一个 MP4 的轨道/时间轴
 ```
 
@@ -184,3 +243,249 @@ node scripts/36-analyze-mp4.js <某个.mp4>   # 看一个 MP4 的轨道/时间�
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
+
+---
+
+<a id="english"></a>
+
+# English
+
+[中文](#top) | English
+
+**Save the video playing in your web page as an offline-playable MP4, byte-for-byte.**
+
+In one line: if a video plays in your browser, FluxVideoDL can collect it into a file.
+
+---
+
+## 1. What it does
+
+You're watching a course, a livestream replay, or a public video in your browser, and you want to:
+
+- keep it on your computer so you can **watch offline**;
+- replay a particular section over and over;
+- archive material you're entitled to watch for offline notes.
+
+FluxVideoDL does exactly that: instead of re-downloading the video, it **collects the fragments the browser is already streaming while playback happens**, then assembles them into a normal MP4 file.
+
+| You want | FluxVideoDL does |
+|---|---|
+| A file | Assembles the streams into a dual-track MP4 in your download folder |
+| No quality loss | **No re-encoding** — video and audio bytes are carried over as-is |
+| To know if it's complete | Live "covered up to second N / how many gaps" readout |
+| To fill missing parts | One-click "re-capture gaps" for only the missing sections |
+
+---
+
+## 2. How it works (in plain language)
+
+Browsers usually don't download a whole video file at once. They **cut it into small fragments and feed them to the player piece by piece**. This pipeline is called **MSE** (Media Source Extensions).
+
+FluxVideoDL stands beside that pipeline:
+
+1. When the video is about to play, it hooks the "feed fragments to the player" interface;
+2. It **collects the fragments as-is** (in memory / IndexedDB);
+3. Once enough is collected, it assembles them per track locally and rewrites the MP4 "index" (moov) to produce the final file;
+4. Hands it to you as a download.
+
+Two key points:
+
+- **No re-encoding.** Video and audio codecs are preserved as-is (commonly H.264 + AAC), byte-level carry-over — so it's fast and lossless.
+- **It only collects the plaintext the browser itself has already decoded.** It does not touch encryption algorithms, forge license requests, or decrypt DRM content. If the browser can play it, the extension can collect it; if the browser receives ciphertext, the extension won't try to break it.
+
+---
+
+## 3. Four real advantages
+
+**1. No re-encoding — no quality loss**
+Not "download then transcode"; just assemble the streams. A 1080p source stays 1080p.
+
+**2. Not tied to any specific website**
+It captures the **browser's playback mechanism**, not a site's private API. Whether it works depends on three site-agnostic conditions:
+
+- The video uses MSE (`video.currentSrc` starts with `blob:` in the console);
+- Fragments are fragmented MP4 (containing `moov`/`moof`/`mdat` boxes);
+- Data fed to the player is plaintext (`video.mediaKeys` is `false` or empty).
+
+All three met → it generally works.
+
+**3. Honestly tells you whether it's complete**
+Many tools just shout "download complete" while the file is missing three minutes. FluxVideoDL's panel has a **"coverage / gaps"** line: per-track covered seconds and gap count, updated live. Only when coverage reaches the end with zero gaps does it report complete. **Incomplete is reported as incomplete**, and one-click "re-capture gaps" fills only the missing part.
+
+**4. Everything stays on your computer**
+Fragments are collected in your browser's local environment, assembled locally, and saved as a local file. Nothing is uploaded; no third-party server is involved.
+
+---
+
+## 4. Learn it in five minutes
+
+### Step 1: Install
+
+1. Open the [Releases page](https://github.com/kizemo/FluxVideoDL/releases) and download `fluxvideodl-v1.4.0.zip`;
+2. Unzip to get a `FluxVideoDL-v1.4.0` folder;
+3. Open `edge://extensions` (or `chrome://extensions` in Chrome);
+4. Turn on **Developer mode** (top right);
+5. Click **Load unpacked** and select the `FluxVideoDL-v1.4.0` folder;
+6. Pin the icon to the toolbar.
+
+> Requires Edge / Chrome **111+** (the extension uses `world: "MAIN"` content scripts). Verified locally on Edge 156.
+
+### Step 2: Capture
+
+1. Open the video page and **press play** (no playback → no capture);
+2. Click the FluxVideoDL toolbar icon. The panel shows:
+   - Video / audio track: bytes and fragment counts received, **container format (fMP4 / WebM / unknown)**
+   - Duration, resolution, current position, buffered position
+   - **Coverage / gaps**: whether it's complete
+   - **Auto-play blocked N times**: how many auto-advances the extension intercepted during capture
+3. For a **complete** episode, click **Turbo capture (16×)**.
+   - The page plays at 16× — that's normal;
+   - It only nudges the playhead back when **truly stuck** (playhead frozen for 1.5 s), to avoid interrupting fragments the player is downloading;
+   - If the site's fragments aren't pure fMP4 (e.g. audio track is WebM), the gate blocks turbo immediately with a clear reason — no idle spinning.
+4. Panel says "N gaps" → click **Re-capture gaps**, then save;
+5. Click **Save as MP4** — the file lands in your browser's download folder.
+   - To choose the location, tick "Show 'Save As' dialog" at the bottom of the popup.
+   - If the panel shows a red "fragments are not pure MP4 (fMP4), cannot merge" warning, the save button is disabled — the site's container format is unsupported; see Section 6.
+
+> During capture (fragments present and not yet saved), the extension **blocks auto-play**: reaching the end won't auto-advance to the next video in the list. After saving, auto-play is allowed again. Manual navigation is unaffected.
+
+### Step 3: Check the result
+
+The output is **one MP4 file** with both video and audio tracks (commonly H.264 + AAC, codecs preserved), playable in any normal player.
+
+Filename looks like: `Title_1920x1080_912s_366seg_1730000000000.mp4`
+(title _ resolution _ duration _ segment count _ timestamp)
+
+> Tip: "Saved" in the panel means **the download has started**; the file may take tens of seconds to land on disk. If you don't see it, check for a `.crdownload` temp file in the download folder before re-saving.
+
+---
+
+## 5. Decide in 3 seconds whether a video is capturable
+
+On the video page press `F12`, paste this line into the console and hit Enter:
+
+```js
+const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.mediaKeys]
+```
+
+- First is `true` → MSE, mechanically capturable;
+- Second is `false` (or `undefined`) → no real DRM, what you capture is plaintext.
+
+Both correct → FluxVideoDL generally works. Then check the panel's container labels: both tracks must be **fMP4** to merge and save.
+
+---
+
+## 6. Platform examples (tested)
+
+No "supported sites list" is maintained — capturability depends only on the mechanism (Section 5). Examples with first-hand evidence:
+
+| Platform | Tested result | Notes |
+|---|---|---|
+| **Dedao** (aiquan.dedao.cn courses) | ✅ Full capture + merged into playable MP4 | Courses use Volcano Engine VOD DASH (fMP4) with a **private encrypted container at the CDN layer**: traditional m3u8 sniffing downloads produce garbled video. FluxVideoDL takes the player-decrypted plaintext; output plays normally — both anonymous preview and logged-in full video passed complete ffmpeg decode verification (rc=0). |
+| **Bilibili** (www.bilibili.com) | ✅ Full capture + merge (automated e2e acceptance) | DASH fMP4, commonly H.264 + AAC. Multi-part videos have part-switch detection and duration freezing; next-part fragments don't contaminate the output. |
+| **YouTube** (www.youtube.com) | ⚠️ Plaintext capturable; mixed containers not mergeable yet | Tested ordinary videos have no DRM (`mediaKeys=false`) and plaintext fragments are collected; but the tested sample uses a **mixed container** (video MP4/AV1 + audio WebM/Opus). The audio track isn't fMP4, so merge-save is unsupported. Since v1.4.0 the panel labels the container, disables save with a clear reason, and the same gate blocks turbo — no more misleading "moov not found". If a site serves pure fMP4 dual tracks, merging is mechanically possible (inferred; that combination not tested on YouTube). |
+| Other MSE sites | Judge by the three conditions | MSE + fMP4 + plaintext → capturable; the panel's container labels tell you whether both tracks are fMP4. |
+
+---
+
+## 7. Why traditional m3u8 downloads produce garbled video — and this doesn't
+
+### Where the garbling comes from
+
+Many sites (e.g. Dedao courses) apply **private encryption to video fragments at the CDN layer**: grabbing the m3u8 playlist and downloading the fragments yields **ciphertext**. Traditional m3u8 download plugins (cat-catch-style sniffers) concatenate that ciphertext as-is; players can't decode it → **garbled screen, green screen, mosaic**. Some sites also sign the playlist URL — changing a format parameter returns 401.
+
+### Why FluxVideoDL doesn't garble
+
+To play normally, the browser **must decrypt those fragments first** — the site's own player JS completes decryption, then feeds **plaintext** to MSE. FluxVideoDL hooks exactly that "feed the player" interface (`SourceBuffer.appendBuffer`), collecting **post-decryption plaintext**. So the output naturally plays normally.
+
+**This is not cracking encryption**: the extension doesn't touch encryption algorithms, forge licenses, or decrypt anything. It simply stands downstream of the decryption step and collects plaintext. If the browser can play it, the extension can collect it; if the browser receives ciphertext, the extension gets nothing usable.
+
+### Boundary: real DRM is unsupported
+
+If a site uses browser EME real DRM (Widevine / FairPlay / CENC), decryption happens inside a closed-source CDM and what's fed to MSE is still ciphertext — on such pages `video.mediaKeys` is non-empty, FluxVideoDL can't collect playable content, and **does not attempt** to break it. Dedao courses are not in this category (tested `mediaKeys=false`, decryption is player-side), so they work.
+
+---
+
+## 8. Comparison with common download tools
+
+| Tool type | Examples | Mechanism | On encrypted sites | FluxVideoDL's difference |
+|---|---|---|---|---|
+| m3u8 sniff download | Cat-catch / FetchV / N_m3u8DL-RE etc. | Sniff playlist URL, pull fragments from CDN | Pulls ciphertext → garbled; signed URL parameter change → 401 | Takes player-decrypted plaintext, no garbling |
+| Server-side direct pull | yt-dlp / you-get | Simulate client requests to site APIs | Depends on API reverse-engineering, breaks on site changes; can't get plaintext from private encrypted containers | No API reversing; if the browser plays it, it collects; login session naturally available |
+| Screen recording | OBS / EV recorder etc. | Real-time screen capture + re-encoding | Unaffected by encryption, but takes real time and loses quality | 16× turbo capture, no re-encoding, original quality |
+| DRM removal | Various "decrypt download" tools | Reverse CDM / extract keys | Legal and stability risks | Explicitly no DRM; plaintext only |
+
+Honest notes:
+
+- Comparison is based on each tool's **public implementation approach**, not item-by-item testing.
+- **yt-dlp is stronger on YouTube** (mature server-side pulling, format/subtitle selection); FluxVideoDL doesn't win there. FluxVideoDL's home ground is sites where "the browser can play it, but server-side pulling fails or yields ciphertext" (e.g. Dedao's private encrypted container).
+- FluxVideoDL's unique practical advantages: honest coverage/gap reporting + one-click gap re-capture, no re-encoding, fully local, auto-play blocking during capture, and clear errors instead of idle spinning for unsupported containers (v1.4.0).
+
+---
+
+## 9. Known limitations (stated upfront so you don't waste time)
+
+- **MSE-played videos only.** Direct `<video src="xxx.mp4">` sources can't be captured.
+- **Fragmented MP4 (fMP4) only** (fragments contain `moov`/`moof`/`mdat`). HLS `.ts` fragments and WebM/Matroska fragments can't be merged. Since v1.4.0: the panel labels each track's container (fMP4 / WebM / unknown); confirmed WebM **disables the save button** with a clear reason, the same gate blocks turbo (no idle spinning), and the error is no longer the misleading "moov not found".
+- **Auto-play blocked during capture** (v1.4.0): while fragments exist and aren't saved, the extension intercepts the `ended` event and proactively pauses 0.35 s before the end, preventing auto-advance to the next list video from contaminating the output; after saving, auto-play is allowed. Manual navigation isn't blocked.
+- **Real DRM (Widevine / FairPlay / CENC) is not decrypted.** Such pages feed ciphertext to the extension; this tool doesn't touch it and produces no playable file.
+- **You can only save what the site serves.** Logged-out or preview modes may only push preview fragments — the output is just that preview; the extension can't bypass this.
+- **Full-duration cap when logged out is unknown** (the extension doesn't bypass site limits).
+- If the player hides `<video>` in a **cross-origin iframe**, data is still captured (the extension runs in all frames), but turbo may not work.
+- Capture speed depends on **site bandwidth and player buffering strategy**; slow network means waiting.
+
+---
+
+## 10. Who it's for
+
+✅ For: content you bought / are entitled to watch, for offline review; open courses and public videos; archiving material you have the right to watch.
+
+❌ Not for: watching unpaid content; redistribution; content that requires breaking encryption to watch.
+
+---
+
+## 11. Compliance notice
+
+- This tool only captures content **your current account is entitled to watch**, for personal offline learning / review only.
+- Not for bypassing paywalls, forging license requests, DRM reverse-engineering, distributing copyrighted content, or any commercial use.
+- Verify copyright ownership and site terms before use. **Responsibility is yours.**
+
+---
+
+## 12. Developers: directory layout
+
+```
+extension/            The extension (MV3, Edge / Chrome 111+)
+  manifest.json         Manifest
+  capture-main.js       MAIN world: hooks MediaSource / appendBuffer, forwards plaintext fragments
+  content.js            ISOLATED world: accumulates fragments, probes video, turbo, merge, download
+  merge.js              Pure-JS merger: rewrites moov (dual trak + dual trex), concatenates per track
+  xg-timeline.js        Pure-JS timeline module: generation detection / rebasing / coverage accounting
+  bridge.html bridge.js Extension-origin hidden iframe: lands merged bytes as a file
+  background.js         Service Worker: aggregates per-frame state, forwards actions
+  popup.*               Popup UI
+scripts/             Offline self-check fixtures (self-made samples, good/bad pairs)
+docs/                Technical notes and verification records
+evidence/fixture/    Fixture reports (JSON)
+```
+
+### Run the verification yourself
+
+The repo ships **offline self-check fixtures** that verify core logic with self-made MP4 samples — no real websites, no login:
+
+```powershell
+node scripts/33-timeline-fixture.js   # Timeline generation/rebasing: 11 paths incl. bad samples
+node scripts/39-guard-fixture.js       # Merge-time timeline guard: good / bad / guard-off negative control
+node scripts/42-switch-fixture.js      # Part-switch detection: 12 cases incl. negative controls
+node scripts/46-container-fixture.js   # Container detection + merge gate: 21 cases incl. negative controls
+node scripts/36-analyze-mp4.js <some.mp4>   # Inspect an MP4's tracks/timeline
+```
+
+Every fixture runs "good sample must be green, bad sample must be red" in pairs; reports land in `evidence/fixture/`.
+Details and current verification status: [`docs/验证记录.md`](docs/验证记录.md).
+
+---
+
+## License
+
+MIT, see [LICENSE](LICENSE).

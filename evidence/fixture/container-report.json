@@ -1,0 +1,112 @@
+{
+ "fixture": "46-container",
+ "pass": 21,
+ "fail": 0,
+ "results": [
+  {
+   "name": "自造 ftyp → mp4",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "自造 EBML → webm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mime video/mp4 → mp4（无字节）",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mime audio/webm → webm（无字节）",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mime matroska → webm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "全零字节+无 mime → unknown（负控）",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "空输入 → unknown（负控）",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mime 优先：webm mime + ftyp 字节 → webm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "真实 yt2 视频轨 → mp4",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "真实 yt2 视频轨（无 mime，字节兜底）→ mp4",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "真实 yt2 音频轨 → webm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "真实 yt2 音频轨（无 mime，字节兜底）→ webm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "双轨 merge（音频=WebM）抛明确错误",
+   "ok": true,
+   "detail": "该轨是 WebM/Matroska（EBML）封装，不是 fMP4：本插件只支持 MP4(fMP4) 分片合轨。YouTube 实测为混合封装（视频 MP4 + 音频 WebM），刷新重抓无法解决。"
+  },
+  {
+   "name": "analyse(WebM) 抛明确错误",
+   "ok": true,
+   "detail": "该轨是 WebM/Matroska（EBML）封装，不是 fMP4：本插件只支持 MP4(fMP4) 分片合轨。YouTube 实测为混合封装（视频 MP4 + 音频 WebM），刷新重抓无法解决。"
+  },
+  {
+   "name": "负控：缺 moov 的 MP4 仍报 init 缺失",
+   "ok": true,
+   "detail": "MP4 流里找不到 moov（init 段缺失？）"
+  },
+  {
+   "name": "仅视频轨 merge 回归成功",
+   "ok": true,
+   "detail": "1200767 B, moof=9"
+  },
+  {
+   "name": "双 mp4 → 不拦",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "音频 webm → 拦 audio",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "双 webm → 拦两轨",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "unknown 未定论 → 不拦（负控）",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "空输入 → 不拦（负控）",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

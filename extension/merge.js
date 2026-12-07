@@ -313,10 +313,41 @@
     return boxes;
   }
 
+  /**
+   * 判别容器族（纯函数，可离线夹具验收）：mime 优先，字节魔数兜底。
+   * 返回 'mp4'（ISO-BMFF / fMP4）| 'webm'（WebM/Matroska，EBML）| 'unknown'。
+   * 背景：YouTube 实测为混合封装（视频 mp4/av01 + 音频 webm/opus），
+   * 合轨只支持双 fMP4 —— 必须在抓取时就按块识别容器，保存时对非 MP4 轨明确报错，
+   * 而不是让合轨器抛误导性的「找不到 moov（init 段缺失？）」。
+   */
+  function detectContainer(mime, bytes) {
+    const m = String(mime || '').toLowerCase();
+    if (m.indexOf('webm') >= 0 || m.indexOf('matroska') >= 0) return 'webm';
+    const b = bytes;
+    const n = b ? Math.min(b.length, 8192) : 0;
+    if (n >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm';
+    if (m.indexOf('mp4') >= 0) return 'mp4';
+    // 没有 mime 提示时：扫前 8KB 找 ISO-BMFF 盒子类型串（与 trackHasInit 同思路）
+    for (let i = 0; i + 4 <= n; i++) {
+      const t = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+      if (t === 'ftyp' || t === 'styp' || t === 'moov' || t === 'moof') return 'mp4';
+    }
+    return 'unknown';
+  }
+
+  /** 流开头是 EBML 魔数时，给出明确的「容器不对」报错，替代误导性的「init 段缺失」 */
+  function ebmlError(head) {
+    if (head && head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) {
+      return new Error('该轨是 WebM/Matroska（EBML）封装，不是 fMP4：本插件只支持 MP4(fMP4) 分片合轨。' +
+        'YouTube 实测为混合封装（视频 MP4 + 音频 WebM），刷新重抓无法解决。');
+    }
+    return null;
+  }
+
   function analyse(stream) {
     const boxes = listBoxes(stream, 0, stream.length);
     const moov = boxes.find(x => x.type === 'moov');
-    if (!moov) throw new Error('MP4 流里找不到 moov（init 段缺失？）');
+    if (!moov) throw ebmlError(stream) || new Error('MP4 流里找不到 moov（init 段缺失？）');
     const kids = listBoxes(stream, moov.start + moov.hdr, moov.end);
     const mvex = kids.find(x => x.type === 'mvex');
     const trexes = mvex ? listBoxes(stream, mvex.start + mvex.hdr, mvex.end).filter(x => x.type === 'trex') : [];
@@ -471,7 +502,11 @@
   /** 从 box 列表里取出该轨的 moov（第一个），以及所有 init 段的编码信息 */
   function trackInitInfo(boxes) {
     const moovs = boxes.filter(b => b.type === 'moov');
-    if (!moovs.length) throw new Error('MP4 流里找不到 moov（init 段缺失？）');
+    if (!moovs.length) {
+      // parseChunks 遇到 WebM 会把整条流留在 __trailing__（EBML 魔数被读成超大 size 立即 break）
+      const head = boxes.length ? boxes[0].data : null;
+      throw ebmlError(head) || new Error('MP4 流里找不到 moov（init 段缺失？）');
+    }
     const first = moovs[0];
     const info = parseMoov(first.data, 8, first.data.length);
     const kids = listBoxes(first.data, 8, first.data.length);
@@ -660,5 +695,20 @@
     };
   }
 
-  return { merge, listBoxes, walkBoxes, concat, analyse, patchTfdt, applyTfdtOverrides, parseChunkMeta, findTfdt, guardTimeline };
+  /**
+   * 容器闸门谓词（纯函数，可离线夹具验收）：返回「已确认为非 fMP4」的轨名数组。
+   * 只有 'webm' 算确认；'unknown'/'' 未定论不拦（保存时由 trackHasInit / ebmlError 兜底）。
+   * 入参是 { video: 容器, audio: 容器 }，只传有分片的轨。
+   * 背景：WebM 分片没有 tfdt，覆盖核算恒为 0 —— turbo 也必须按此谓词立即中止，
+   * 否则会无限空转等「覆盖完整」（YouTube 真页面实测：音频 0/19 秒，加速停不下来）。
+   */
+  function badContainerTracks(containers) {
+    const c = containers || {};
+    const out = [];
+    if (c.video === 'webm') out.push('video');
+    if (c.audio === 'webm') out.push('audio');
+    return out;
+  }
+
+  return { merge, listBoxes, walkBoxes, concat, analyse, patchTfdt, applyTfdtOverrides, parseChunkMeta, findTfdt, guardTimeline, detectContainer, badContainerTracks };
 });

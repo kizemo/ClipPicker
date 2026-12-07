@@ -67,6 +67,9 @@
     droppedChunks: 0,
     partDuration: 0,              // 本 P 的时长（抓完之后冻结，防止被下一 P 的时长覆盖）
     partComplete: false,
+    // ---- v1.4.0：容器判别 / 防自动连播 ----
+    containers: { video: '', audio: '' },  // 每轨容器族：mp4 | webm | unknown（mime 优先，字节兜底）
+    autoplayBlocked: 0,                  // 已拦截「自动连播下一个视频」的次数
   };
 
   let lastReport = 0;
@@ -105,6 +108,13 @@
         if (track === 'video' && !state.videoMime) state.videoMime = d.mime;
         if (track === 'audio' && !state.audioMime) state.audioMime = d.mime;
       }
+
+      // ---- v1.4.0：记录每轨容器族（纯函数在 merge.js，可离线夹具验证）----
+      // YouTube 实测：视频轨 video/mp4(AV1) + 音频轨 audio/webm(Opus) 混合封装，
+      // WebM 分片没有 moov，双轨合轨必然失败 —— 必须在保存前就判别出来。
+      const cont = XGMerge.detectContainer(d.mime, view);
+      if (cont !== 'unknown') state.containers[track] = cont;
+      else if (!state.containers[track]) state.containers[track] = 'unknown';
 
       // ---- 分代 + 重定基：播放器中途重建 MediaSource 时，新一代的 tfdt 会从 0 重新开始，
       //      必须按播放头位置接回原时间轴，否则 MP4 时间轴倒退 ⇒ 画面冻结 + 尾部缺失。
@@ -361,6 +371,9 @@
       partP: state.partP,
       droppedChunks: state.droppedChunks,
       partDuration: state.partDuration,
+      // v1.4.0
+      containers: state.containers,
+      autoplayBlocked: state.autoplayBlocked,
     };
   }
 
@@ -443,6 +456,41 @@
     const el = findVideoEl();
     if (!el) return;
     try { state.currentTime = el.currentTime || 0; } catch (e) { /* ignore */ }
+    // v1.4.0：接近片尾时主动暂停，让 'ended' 根本不触发 ——
+    // 双保险，抗「定时器驱动」的自动连播（有的播放器不等 ended 就切下一支）。
+    // 加速抓取期间不做这件事：16 倍速下 timeupdate 间隔可能直接跨过片尾窗口，
+    // 那时靠下面的 ended 拦截兜底；且暂停会干扰 turbo 的补缺口跳转。
+    try {
+      const d = el.duration || 0;
+      if (!state.turbo && captureActive() && d > 0 && !el.paused && el.currentTime >= d - 0.35) {
+        el.pause();
+        state.autoplayBlocked++;
+        report(true);
+      }
+    } catch (e) { /* ignore */ }
+  }, true);
+
+  /* ---------------- v1.4.0：抓取进行中禁止自动连播 ----------------
+   * 插件没有「启用抓取」开关（钩子常开），语义上的「抓取进行中」=
+   * 已捕获分片 && 尚未保存 && 尚未进入下一 P。
+   * 两层拦截：
+   *   ① document 级 capture 阶段拦 'ended'：stopImmediatePropagation 让播放器
+   *      （MAIN world）挂在 video 上的 ended 监听器收不到事件 —— DOM 事件标志
+   *      跨 world 共享，ISOLATED world 里拦截同样生效；
+   *   ② 片尾前 0.35 秒主动暂停（见上面 timeupdate），让 ended 根本不触发。
+   * 不拦手动导航 / 手动点下一集：detectPartSwitch 已负责丢弃下一 P 的分片。
+   */
+  function captureActive() {
+    return (state.videoChunks + state.audioChunks) > 0 && !state.saved && !state.partAdvanced;
+  }
+  document.addEventListener('ended', (e) => {
+    if (!captureActive()) return;
+    const el = e.target;
+    if (!el || el.tagName !== 'VIDEO') return;
+    try { e.stopImmediatePropagation(); e.preventDefault(); } catch (err) { /* ignore */ }
+    try { el.pause(); } catch (err) { /* ignore */ }
+    state.autoplayBlocked++;
+    report(true);
   }, true);
 
   setInterval(() => {
@@ -481,6 +529,15 @@
       report(true);
       return;
     }
+    // v1.4.0：容器闸门 —— WebM 分片没有 tfdt，覆盖核算永远到不了「完整」，
+    // 加速会无限空转（YouTube 真页面实测：音频 0/19 秒）。确认非 fMP4 时立即报错，不启动加速。
+    const gateErr = containerGateError();
+    if (gateErr) {
+      state.lastError = gateErr;
+      state.status = 'error';
+      report(true);
+      return;
+    }
     state.turbo = true;
     state.turboDone = false;
     state.status = 'turbo';
@@ -510,6 +567,17 @@
       stopTurbo();
       return;
     }
+    // v1.4.0：容器可能在加速开始后才被分片确认 —— 每 tick 复查，确认非 fMP4 立即停
+    const gateErr = containerGateError();
+    if (gateErr) {
+      state.lastError = gateErr;
+      state.status = 'error';
+      stopTurbo();
+      return;
+    }
+    // v1.4.0：ended 被拦截后视频会停在片尾（paused）。加速抓取若还没覆盖完整
+    // （例如尾部有缺口），需要恢复播放才能继续拉分片；跳回缺口后 ended 标志会复位。
+    try { if (v.paused && !v.ended) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ }
     const now = Date.now();
     const dur = state.partDuration || state.duration || 0;
     const end = state.bufferedEnd || 0;
@@ -607,9 +675,36 @@
     return false;
   }
 
+  // v1.4.0：容器闸门（保存与加速共用同一谓词/文案）。
+  // 只拦「已确认为非 fMP4」（webm）的轨；unknown 未定论不拦，
+  // 保存时由 trackHasInit / 合轨器的 ebmlError 兜底，避免误伤检测不到的正常 fMP4 站点。
+  function containerGateError() {
+    const present = {};
+    if (state.video.length) present.video = state.containers.video;
+    if (state.audio.length) present.audio = state.containers.audio;
+    const bad = XGMerge.badContainerTracks(present);
+    if (!bad.length) return null;
+    const fmtName = { mp4: 'fMP4', webm: 'WebM/Matroska', unknown: '未知封装' };
+    const desc = bad.map(k => (k === 'video' ? '视频轨为 ' : '音频轨为 ') + (fmtName[present[k]] || present[k] || '未知封装'));
+    return '无法合轨保存：' + desc.join('，') + '。本插件只支持把两条 fMP4（ISO BMFF）轨合成一个 MP4；'
+      + 'WebM/Matroska 分片没有 moov，无法合轨（YouTube 实测：视频 MP4/AV1 + 音频 WebM/Opus 混合封装）。'
+      + '明文分片已捕获，但封装格式不支持，刷新重抓也无法解决。';
+  }
+
   async function doSave() {
     if (!state.video.length && !state.audio.length) {
       state.lastError = '还没有捕获到任何分片：先点「刷新本页」让钩子在文档开头就位，再让视频播几秒';
+      state.status = 'error';
+      report(true);
+      return;
+    }
+    // ---- v1.4.0：容器闸门 —— 先于 init 检查 ----
+    // 旧版 trackHasInit 是「两轨任一有 moov 就放行」：YouTube 视频轨（MP4）命中，
+    // 音频轨（WebM/Opus）没有 moov，放行后合轨才抛「MP4 流里找不到 moov」，
+    // 用户看到「已缓存」却保存失败。这里提前判别并给出明确原因。
+    const gateErr = containerGateError();
+    if (gateErr) {
+      state.lastError = gateErr;
       state.status = 'error';
       report(true);
       return;
@@ -685,6 +780,8 @@
     state.droppedChunks = 0;
     state.partDuration = 0;
     state.partComplete = false;
+    state.containers = { video: '', audio: '' };
+    state.autoplayBlocked = 0;
     state.initCount = { video: 0, audio: 0 };
     state.segStarts = { video: [], audio: [] };
     state.tfdtOverrides = { video: [], audio: [] };

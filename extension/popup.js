@@ -130,8 +130,12 @@ async function refresh() {
 
   const hasV = (f.videoBytes || 0) > 0;
   const hasA = (f.audioBytes || 0) > 0;
-  $('vInfo').textContent = hasV ? `${fmtSize(f.videoBytes)} / ${f.videoChunks} 段` : '未检测到';
-  $('aInfo').textContent = hasA ? `${fmtSize(f.audioBytes)} / ${f.audioChunks} 段` : '未检测到';
+  const contName = { mp4: 'fMP4', webm: 'WebM', unknown: '未知封装' };
+  const cont = f.containers || {};
+  const vCont = hasV && cont.video ? ` · ${contName[cont.video] || cont.video}` : '';
+  const aCont = hasA && cont.audio ? ` · ${contName[cont.audio] || cont.audio}` : '';
+  $('vInfo').textContent = hasV ? `${fmtSize(f.videoBytes)} / ${f.videoChunks} 段${vCont}` : '未检测到';
+  $('aInfo').textContent = hasA ? `${fmtSize(f.audioBytes)} / ${f.audioChunks} 段${aCont}` : '未检测到';
   $('metaInfo').textContent = (f.duration ? fmtTime(f.duration) : '—') + ' · ' + (f.width ? `${f.width}x${f.height}` : '—');
   $('posInfo').textContent = `${fmtTime(f.currentTime)} / 已缓冲到 ${fmtTime(f.bufferedEnd)}`;
 
@@ -142,14 +146,33 @@ async function refresh() {
   const epochTxt = (f.epoch || 0) > 0 ? ` · 第 ${(f.epoch || 0) + 1} 代` : '';
   const rbTxt = (f.rebased || 0) > 0 ? ` · 重定基 ${f.rebased} 片` : '';
   const initTxt = (f.initCount && (f.initCount.video || f.initCount.audio)) ? ` · init ${f.initCount.video || 0}/${f.initCount.audio || 0}` : '';
+  const apTxt = (f.autoplayBlocked || 0) > 0 ? ` · 已拦自动连播 ${f.autoplayBlocked} 次` : '';
   $('covInfo').textContent = (f.coverageText || '—') + epochTxt + rbTxt + initTxt
-    + (gapCount ? ` · 缺 ${gapSec.toFixed(1)} 秒` : '');
+    + (gapCount ? ` · 缺 ${gapSec.toFixed(1)} 秒` : '') + apTxt;
   $('covInfo').className = 'mono' + (gapCount ? ' badge-bad' : '');
 
   $('btnSave').disabled = !hasV && !hasA;
   $('btnTurbo').disabled = !hasV && !hasA;
   $('btnFill').disabled = !(hasV || hasA) || gapCount === 0;
   $('btnStop').disabled = !f.turbo;
+
+  // v1.4.0：容器闸门 —— 任一有分片的轨已确认为 WebM/Matroska 就无法合轨。
+  // 明确报错并禁用保存，不再让界面显示绿色「完整」而保存时抛误导性的「找不到 moov」
+  // （YouTube 实测：视频 MP4/AV1 + 音频 WebM/Opus 混合封装）。
+  // unknown 未定论不拦（与 merge.js badContainerTracks 同口径），保存时兜底。
+  const badTracks = [];
+  if (hasV && cont.video === 'webm') badTracks.push('视频轨 ' + (contName[cont.video] || cont.video));
+  if (hasA && cont.audio === 'webm') badTracks.push('音频轨 ' + (contName[cont.audio] || cont.audio));
+  if (badTracks.length && !f.saved) {
+    $('btnSave').disabled = true;
+    setStatus('该站分片不是纯 MP4(fMP4)，无法合轨：' + badTracks.join('、'), 'err');
+    showFix('本插件只支持「视频、音频都是 fMP4 分片」的站点合轨', [
+      'YouTube 实测为混合封装：视频 MP4/AV1 + 音频 WebM/Opus —— 音频轨不是 MP4，合不了',
+      '刷新重抓无法解决（容器格式由站点决定，不是抓取时机问题）',
+      '得到、哔哩哔哩等纯 fMP4 站点不受影响；「仅保存视频轨（无声）」在后续版本考虑',
+    ]);
+    return;
+  }
 
   if (f.partAdvanced) {
     setStatus(f.lastError || '本 P 已抓完整；播放器已进入下一 P，后续分片已忽略。', 'ok');
