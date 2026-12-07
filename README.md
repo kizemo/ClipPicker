@@ -1,5 +1,9 @@
 <a id="top"></a>
 
+<p align="center">
+  <img src="assets/poster.jpg" alt="FluxVideoDL 宣传海报：网页能播的视频，原样存成 MP4" width="100%">
+</p>
+
 # FluxVideoDL
 
 **把网页里正在播的视频，原样存成一个能离线播放的 MP4。**
