@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FluxVideoDL",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "把网页里正在播放的视频原样存成 MP4：钩住浏览器的 MSE 分片管道，取明文分片在本地合轨，不重编码。仅限个人离线学习使用。",
   "permissions": ["downloads", "storage", "scripting", "tabs", "webNavigation"],
   "host_permissions": ["http://*/*", "https://*/*"],
@@ -22,14 +22,14 @@
     },
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["merge.js", "xg-timeline.js", "content.js"],
+      "js": ["merge.js", "xg-timeline.js", "webm.js", "content.js"],
       "run_at": "document_start",
       "all_frames": true
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["bridge.html", "capture-main.js", "merge.js", "xg-timeline.js", "content.js"],
+      "resources": ["bridge.html", "capture-main.js", "merge.js", "xg-timeline.js", "webm.js", "content.js"],
       "matches": ["http://*/*", "https://*/*"]
     }
   ]

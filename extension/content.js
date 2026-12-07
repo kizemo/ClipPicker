@@ -675,9 +675,13 @@
     return false;
   }
 
-  // v1.4.0：容器闸门（保存与加速共用同一谓词/文案）。
-  // 只拦「已确认为非 fMP4」（webm）的轨；unknown 未定论不拦，
-  // 保存时由 trackHasInit / 合轨器的 ebmlError 兜底，避免误伤检测不到的正常 fMP4 站点。
+  // v1.5.0：两个闸门分开，因为「能不能合轨保存」和「能不能自动加速抓全片」判据不同。
+  //
+  // containerGateError —— 加速（turbo）专用：覆盖率核算靠分片里的 tfdt，
+  //   WebM 分片没有 tfdt，覆盖核算恒为 0，加速只会空转，所以任一条轨是 WebM 都不行。
+  // saveGateError —— 保存专用：v1.5.0 起音频轨 WebM/Opus 由 webm.js 重封装成 fMP4 再合轨，
+  //   只剩「视频轨是 WebM」（VP8/VP9/AV1-in-Matroska，需要 vp09/av01 sample entry）不处理。
+  // unknown 未定论两个闸门都不拦，由 trackHasInit / 合轨器兜底，避免误伤检测不到的正常 fMP4 站点。
   function containerGateError() {
     const present = {};
     if (state.video.length) present.video = state.containers.video;
@@ -686,8 +690,19 @@
     if (!bad.length) return null;
     const fmtName = { mp4: 'fMP4', webm: 'WebM/Matroska', unknown: '未知封装' };
     const desc = bad.map(k => (k === 'video' ? '视频轨为 ' : '音频轨为 ') + (fmtName[present[k]] || present[k] || '未知封装'));
-    return '无法合轨保存：' + desc.join('，') + '。本插件只支持把两条 fMP4（ISO BMFF）轨合成一个 MP4；'
-      + 'WebM/Matroska 分片没有 moov，无法合轨（YouTube 实测：视频 MP4/AV1 + 音频 WebM/Opus 混合封装）。'
+    return '无法自动加速抓全片：' + desc.join('，') + '。加速靠分片里的 tfdt 核算已覆盖区间，'
+      + 'WebM/Matroska 分片没有 tfdt，覆盖核算恒为 0，只会一直空转（YouTube 实测音频轨就是这种）。'
+      + '这不影响保存：手动把视频播到片尾再点「保存 MP4」即可，音频轨会在保存时转成 MP4/Opus。';
+  }
+
+  // 保存闸门：只有「视频轨是 WebM」才拦。
+  // 把 WebM 视频轨（VP8/VP9/AV1-in-Matroska）写进 MP4 需要新增 vp09/av01 sample entry，风险高，本轮不做。
+  function saveGateError() {
+    if (!state.video.length) return null;
+    if (state.containers.video !== 'webm') return null;
+    return '无法合轨保存：视频轨为 WebM/Matroska（VP8/VP9/AV1-in-Matroska）。'
+      + '本插件能合轨的组合是「视频 fMP4（H.264/AV1）+ 音频 fMP4 或 WebM/Opus」，'
+      + '把 WebM 视频轨写进 MP4 还需要 vp09/av01 sample entry，本版本不支持。'
       + '明文分片已捕获，但封装格式不支持，刷新重抓也无法解决。';
   }
 
@@ -698,19 +713,46 @@
       report(true);
       return;
     }
-    // ---- v1.4.0：容器闸门 —— 先于 init 检查 ----
-    // 旧版 trackHasInit 是「两轨任一有 moov 就放行」：YouTube 视频轨（MP4）命中，
-    // 音频轨（WebM/Opus）没有 moov，放行后合轨才抛「MP4 流里找不到 moov」，
-    // 用户看到「已缓存」却保存失败。这里提前判别并给出明确原因。
-    const gateErr = containerGateError();
+    // ---- v1.5.0：保存闸门 —— 只拦「视频轨是 WebM」----
+    // v1.4.0 是「任一条轨 WebM 就拦」，把 YouTube（视频 MP4/AV1 + 音频 WebM/Opus）一并挡死。
+    // 现在音频轨 WebM 由下面的重封装接住，闸门只留「视频轨 WebM」这种本轮不支持的情形。
+    const gateErr = saveGateError();
     if (gateErr) {
       state.lastError = gateErr;
       state.status = 'error';
       report(true);
       return;
     }
-    const initOk = (state.video.length ? trackHasInit(state.video) : false)
-      || (state.audio.length ? trackHasInit(state.audio) : false);
+
+    // ---- v1.5.0：WebM 音频轨 → fMP4 重封装（Opus-in-MP4）----
+    // YouTube 实测：视频轨 video/mp4(AV1) + 音频轨 audio/webm(Opus)，音频分片没有 moov，
+    // 双轨合轨必然在「MP4 流里找不到 moov」处失败。webm.js 把 EBML 分片解析成样本，
+    // 重新写出与真实 fMP4 分片同构的 init + moof/mdat，合轨器（merge.js）无需改动即可复用。
+    let vChunks = state.video;
+    let aChunks = state.audio;
+    let tfdtOverrides = state.tfdtOverrides;
+    let audioConverted = false;
+    if (state.audio.length && state.containers.audio === 'webm') {
+      try {
+        const conv = XGWebM.toFmp4(state.audio, { kind: 'audio' });
+        aChunks = conv.chunks;
+        audioConverted = true;
+        // 原音频分片序号在重封装后已无意义：新分片的 tfdt 由 webm.js 按样本时间戳重算，
+        // 再按旧的 chunk 序号去匹配只会把时间轴改坏，所以这里显式清掉音频侧覆盖。
+        tfdtOverrides = { video: state.tfdtOverrides.video || [], audio: [] };
+      } catch (err) {
+        state.status = 'error';
+        state.lastError = '音频轨是 WebM/Opus，重封装成 MP4 失败：' + ((err && err.message) || err);
+        report(true);
+        return;
+      }
+    }
+
+    let initOk = (vChunks.length ? trackHasInit(vChunks) : false)
+      || (aChunks.length ? trackHasInit(aChunks) : false);
+    // 重封装出来的音频 init 必然带 moov，会把「视频轨缺 moov」掩盖掉，
+    // 所以这条路径上单独确认视频轨，别让报错退化成合轨器里的「找不到 moov」。
+    if (audioConverted && vChunks.length) initOk = trackHasInit(vChunks);
     if (!initOk) {
       state.lastError = '缺少初始化段（moov）—— 内容脚本是在播放器建好之后才注入的。请点「刷新本页」，等视频自动/手动开始播放后再抓。';
       state.status = 'error';
@@ -723,8 +765,8 @@
     state.lastError = null;
     report(true);
     try {
-      const res = XGMerge.merge(state.video, state.audio, {
-        tfdtOverrides: state.tfdtOverrides,
+      const res = XGMerge.merge(vChunks, aChunks, {
+        tfdtOverrides: tfdtOverrides,
         // 本 P 的时长：合轨阶段的「时间轴守卫」靠它判断某块分片是「多余内容」还是「缺的那一截」
         durationSec: state.partDuration || state.duration || 0,
       });

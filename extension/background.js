@@ -137,7 +137,7 @@ async function inject(tabId) {
     res.main = true;
   } catch (e) { res.error = 'MAIN 注入失败：' + ((e && e.message) || e); }
   try {
-    await chrome.scripting.executeScript(Object.assign({ world: 'ISOLATED', files: ['merge.js', 'xg-timeline.js', 'content.js'] }, { target }));
+    await chrome.scripting.executeScript(Object.assign({ world: 'ISOLATED', files: ['merge.js', 'xg-timeline.js', 'webm.js', 'content.js'] }, { target }));
     res.isolated = true;
   } catch (e) { res.error = ((res.error || '') + ' ISOLATED 注入失败：' + ((e && e.message) || e)).trim(); }
   return res;

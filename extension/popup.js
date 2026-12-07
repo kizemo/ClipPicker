@@ -135,7 +135,9 @@ async function refresh() {
   const vCont = hasV && cont.video ? ` · ${contName[cont.video] || cont.video}` : '';
   const aCont = hasA && cont.audio ? ` · ${contName[cont.audio] || cont.audio}` : '';
   $('vInfo').textContent = hasV ? `${fmtSize(f.videoBytes)} / ${f.videoChunks} 段${vCont}` : '未检测到';
-  $('aInfo').textContent = hasA ? `${fmtSize(f.audioBytes)} / ${f.audioChunks} 段${aCont}` : '未检测到';
+  // v1.5.0：WebM 音频轨不再阻断保存，保存时会被重封装成 MP4/Opus，界面上注明
+  const aConv = (hasA && cont.audio === 'webm') ? ' · 保存时转 MP4/Opus' : '';
+  $('aInfo').textContent = hasA ? `${fmtSize(f.audioBytes)} / ${f.audioChunks} 段${aCont}${aConv}` : '未检测到';
   $('metaInfo').textContent = (f.duration ? fmtTime(f.duration) : '—') + ' · ' + (f.width ? `${f.width}x${f.height}` : '—');
   $('posInfo').textContent = `${fmtTime(f.currentTime)} / 已缓冲到 ${fmtTime(f.bufferedEnd)}`;
 
@@ -156,20 +158,17 @@ async function refresh() {
   $('btnFill').disabled = !(hasV || hasA) || gapCount === 0;
   $('btnStop').disabled = !f.turbo;
 
-  // v1.4.0：容器闸门 —— 任一有分片的轨已确认为 WebM/Matroska 就无法合轨。
-  // 明确报错并禁用保存，不再让界面显示绿色「完整」而保存时抛误导性的「找不到 moov」
-  // （YouTube 实测：视频 MP4/AV1 + 音频 WebM/Opus 混合封装）。
+  // v1.5.0：只有「视频轨是 WebM」才拦 —— 把 WebM 视频写进 MP4 需要 vp09/av01 sample entry，本轮不做。
+  // 音频轨 WebM/Opus 已可在保存时由 webm.js 重封装成 MP4/Opus 再合轨，不再禁用保存
+  // （YouTube 实测就是「视频 MP4/AV1 + 音频 WebM/Opus」的混合封装）。
   // unknown 未定论不拦（与 merge.js badContainerTracks 同口径），保存时兜底。
-  const badTracks = [];
-  if (hasV && cont.video === 'webm') badTracks.push('视频轨 ' + (contName[cont.video] || cont.video));
-  if (hasA && cont.audio === 'webm') badTracks.push('音频轨 ' + (contName[cont.audio] || cont.audio));
-  if (badTracks.length && !f.saved) {
+  if (hasV && cont.video === 'webm' && !f.saved) {
     $('btnSave').disabled = true;
-    setStatus('该站分片不是纯 MP4(fMP4)，无法合轨：' + badTracks.join('、'), 'err');
-    showFix('本插件只支持「视频、音频都是 fMP4 分片」的站点合轨', [
-      'YouTube 实测为混合封装：视频 MP4/AV1 + 音频 WebM/Opus —— 音频轨不是 MP4，合不了',
+    setStatus('该站视频轨是 WebM/Matroska，无法合轨保存', 'err');
+    showFix('本插件能合轨的是「视频 fMP4（H.264/AV1）+ 音频 fMP4 或 WebM/Opus」', [
+      '这条视频的视频轨本身就是 WebM（VP8/VP9/AV1-in-Matroska），写进 MP4 需要 vp09/av01 sample entry',
       '刷新重抓无法解决（容器格式由站点决定，不是抓取时机问题）',
-      '得到、哔哩哔哩等纯 fMP4 站点不受影响；「仅保存视频轨（无声）」在后续版本考虑',
+      '「视频 MP4 + 音频 WebM/Opus」的站点不受影响（YouTube 就属于这一类，音频轨保存时会转 MP4/Opus）',
     ]);
     return;
   }
