@@ -99,7 +99,7 @@ async function pingTab(tabId) {
 
 function summarize(frames) {
   const has = (fn) => frames.some(fn);
-  return {
+  const agg = {
     frameCount: frames.length,
     injected: frames.length > 0,
     anyVideoEl: has((f) => f.hasVideoEl),
@@ -114,6 +114,15 @@ function summarize(frames) {
     srcKinds: Array.from(new Set(frames.map((f) => f.srcKind).filter((x) => x && x !== 'none'))),
     hasBytes: has((f) => (f.videoBytes || 0) + (f.audioBytes || 0) > 0),
   };
+  // v1.5.3：任一帧报出 progressive 直链就透出（popup 直链 UI 与保存路由都靠它）
+  for (const f of frames) {
+    if (f.srcKind === 'url' && /^https?:/i.test(f.directUrl || '')) {
+      agg.directUrl = f.directUrl;
+      agg.directTitle = f.pageTitle || '';
+      break;
+    }
+  }
+  return agg;
 }
 
 async function collect(tabId) {
@@ -226,7 +235,50 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const score = (st.videoBytes || 0) + (st.audioBytes || 0);
           if (!best || score > best.score) best = { frameId: st.frameId, score };
         }
-        if (best) targets.push(best.frameId);
+        if (best && best.score > 0) {
+          targets.push(best.frameId);
+        } else {
+          // v1.5.3：没有 MSE 字节但存在 progressive 直链 ⇒ 走浏览器下载整文件另存。
+          // 下载走浏览器网络栈（自动带 cookie），尊重 popup 的「另存为」开关。
+          let direct = null;
+          for (const st of m.values()) {
+            if (st.srcKind === 'url' && /^https?:/i.test(st.directUrl || '')) { direct = st; break; }
+          }
+          if (!direct) { sendResponse({ ok: false, error: '没有可保存的数据，也没有检测到直链视频' }); return; }
+          const stored = await chrome.storage.local.get(['askSavePath']);
+          const title = (direct.pageTitle || 'video').replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 80).trim() || 'video';
+          const res = (direct.width && direct.height) ? (direct.width + 'x' + direct.height + '_') : '';
+          const filename = title + '_' + res + Date.now() + '.mp4';
+          // 与 XG_SAVED 同语义：发起成功即标 saved（进度看浏览器下载栏），附注说明非 MSE 抓流。
+          const writeAll = (patch) => { for (const [fid, st] of m) m.set(fid, mergeState(st, patch)); persistSoon(tabId); };
+          // 结果必须同步回 content：它每秒心跳快照都带 saved/saveWarning/lastError，
+          // content 不知道直链结果的话，下一秒 Object.assign 就用 null 盖掉 SW 刚回写的字段。
+          const notify = (ok, extra) => {
+            for (const fid of m.keys()) {
+              chrome.tabs.sendMessage(tabId, Object.assign({ type: 'XG_ACTION', action: 'directResult', ok }, extra), { frameId: fid }, () => {
+                if (chrome.runtime.lastError) { /* frame 可能已卸载，忽略 */ }
+              });
+            }
+          };
+          try {
+            await chrome.downloads.download({
+              url: direct.directUrl,
+              filename: filename,
+              saveAs: !!stored.askSavePath,
+              conflictAction: 'uniquify',
+            });
+            const warning = '直链整文件已交给浏览器下载（非 MSE 抓流）；进度与完成情况请看浏览器下载栏。';
+            writeAll({ saved: filename, saveWarning: warning });
+            notify(true, { filename, warning });
+            sendResponse({ ok: true, sent: 1, direct: true });
+          } catch (e) {
+            const err = '直链下载失败：' + String((e && e.message) || e);
+            writeAll({ lastError: err, saveWarning: null });
+            notify(false, { error: err });
+            sendResponse({ ok: false, error: err });
+          }
+          return;
+        }
       } else {
         for (const st of m.values()) targets.push(st.frameId);
       }

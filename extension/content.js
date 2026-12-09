@@ -384,6 +384,7 @@
       hasVideoEl: state.hasVideoEl,
       videoCount: state.videoCount,
       srcKind: state.srcKind,
+      directUrl: state.directUrl,
       diag: state.diag,
       // v1.2.0
       epoch: state.epoch,
@@ -436,7 +437,7 @@
     } catch (e) { list = []; }
     state.videoCount = list.length;
     state.hasVideoEl = list.length > 0;
-    if (!list.length) { state.srcKind = 'none'; return null; }
+    if (!list.length) { state.srcKind = 'none'; state.directUrl = ''; return null; }
     let best = list[0];
     for (const v of list) {
       if ((v.duration || 0) > (best.duration || 0)) best = v;
@@ -446,6 +447,8 @@
     state.srcKind = !src ? 'none'
       : (src.indexOf('blob:') === 0 ? 'mse'
         : (src.indexOf('data:') === 0 ? 'data' : 'url'));
+    // v1.5.3：progressive 直链（http/https）——无 MSE 字节时 background 用它整文件另存
+    state.directUrl = (state.srcKind === 'url' && /^https?:/i.test(src)) ? src : '';
     return best;
   }
 
@@ -910,6 +913,22 @@
       else if (msg.action === 'save') doSave();
       else if (msg.action === 'reset') resetAll();
       else if (msg.action === 'ping') askDiag();
+      else if (msg.action === 'directResult') {
+        // v1.5.3：直链下载由 SW 发起，content 自己并不知道 —— 必须在这里同步本地状态，
+        // 否则下一秒心跳快照（saved:null）会经 Object.assign 把 SW 刚回写的 saved/saveWarning 盖掉。
+        // 注意：status 用三元式，别在这里写与 doSave 收尾块相同的赋值字面量 ——
+        // 夹具 67 靠 lastIndexOf 那条字面量定位 doSave 块，多一处相同赋值会挪锚误判。
+        state.status = msg.ok ? 'saved' : 'error';
+        if (msg.ok) {
+          state.saved = msg.filename || null;
+          state.saveWarning = msg.warning || null;
+          state.lastError = null;
+        } else {
+          state.lastError = msg.error || '直链下载失败';
+          state.saveWarning = null;
+        }
+        report(true);
+      }
       else if (msg.action === 'fillgap') {
         // 只补缺口：跳到第一个缺口，等播放器把那段补下发
         recomputeAllCoverage();

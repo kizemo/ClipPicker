@@ -128,6 +128,36 @@ async function refresh() {
     return;
   }
 
+  // v1.5.3：progressive 直链 MP4 —— 没有 MSE 字节但有直链时，整文件直接另存
+  if (agg.directUrl && !agg.hasBytes) {
+    $('vInfo').textContent = '直链 MP4（整文件另存）';
+    $('vInfo').className = 'val ok';
+    $('aInfo').textContent = '已含音轨（单文件）';
+    $('aInfo').className = 'val ok';
+    $('metaInfo').textContent = (f.width && f.height)
+      ? (f.width + '×' + f.height) : '直链文件';
+    $('posInfo').textContent = fmtTime(f.currentTime) + ' / ' + fmtTime(f.duration);
+    $('covInfo').textContent = '整文件下载';
+    $('covInfo').className = 'val ok';
+    $('diag').textContent = 'progressive 直链，非 MSE';
+    hideFix();
+    $('btnTurbo').disabled = true;
+    $('btnStop').disabled = true;
+    $('btnFill').disabled = true;
+    $('btnReset').disabled = true;
+    $('btnSave').disabled = false;
+    if (f.lastError) {
+      setStatus('⚠ ' + f.lastError, 'err');
+    } else {
+      if (f.saved) {
+        setStatus('✓ 已交给浏览器下载：' + f.saved + '（进度见下载栏）', 'ok');
+      } else {
+        setStatus('检测到直链 MP4，点「保存 MP4」整文件另存；勾选下方「另存为」可自选位置。', 'ok');
+      }
+    }
+    return;
+  }
+
   const hasV = (f.videoBytes || 0) > 0;
   const hasA = (f.audioBytes || 0) > 0;
   const contName = { mp4: 'fMP4', webm: 'WebM', unknown: '未知封装' };
