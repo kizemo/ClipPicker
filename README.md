@@ -67,6 +67,8 @@ FluxVideoDL 就站在这条流水线旁边：
 
 三条都满足，基本就能抓。
 
+**v1.5.3 起又多支持一类**：有的网站不把视频切片，而是把**一个完整的 MP4 文件**直接交给播放器（例如益企慧的课程视频）。这类不用收碎片——扩展用浏览器自己的下载功能，把**整个文件原样另存**：画面声音和原视频一模一样，不用等播放完，也不存在「缺口」问题。
+
 **3. 老实告诉你抓全了没**
 以前不少工具只会在那儿喊"下载完成"，结果打开一看缺了三分钟。FluxVideoDL 的面板上有一行 **"覆盖 / 缺口"**：视频轨和音频轨各覆盖到第几秒、发现几处断档，实时更新。覆盖到片尾且一处缺口都没有，才会提示抓完整。**不完整就如实说不完整**，还能一键"补抓缺口"只补那一段。
 
@@ -131,18 +133,22 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 
 两个都对，基本就能用 FluxVideoDL。再看面板上的容器标签：**视频轨是 fMP4** 就能合轨；音频轨是 WebM/Opus 的会在保存时重封装成 MP4/Opus，不影响保存。
 
+注意：这条命令只测「切片播放」那一类。第一个是 `false` 也别急着判不支持——**v1.5.3 起，直接播完整 MP4 文件的网站同样能整文件另存**。最省事的判断是直接点扩展图标看面板：显示「直链 MP4（整文件另存）」→ 整文件另存；显示视频/音频轨碎片信息 → 走碎片抓取；显示「未检测到视频轨和音频轨」→ 该站暂不支持。
+
 ---
 
 ## 六、适用平台举例（实测）
 
-不维护"支持站点名单"——能不能抓只看机制（第五节）。下面是几个有实测证据的例子：
+不维护"支持站点名单"——能不能存只看播放方式（第五节）：「切片播放」收碎片合轨，「完整 MP4 文件直接播」整文件原样另存。下面是几个有实测证据的例子：
 
 | 平台 | 实测结果 | 说明 |
 |---|---|---|
 | **得到**（aiquan.dedao.cn 课程） | ✅ 完整捕获 + 合轨为可播放 MP4 | 课程走火山引擎 VOD DASH（fMP4），CDN 分发层是**私有加密容器**：传统 m3u8 抓包下载必然花屏。FluxVideoDL 取播放器解密后的明文，成品正常——匿名试看与登录态全片均通过 ffmpeg 完整解码校验（rc=0）。 |
+| **小鹅通课程**（登录后的 H5 播放页） | ✅ 完整捕获 + 合轨为可播放 MP4（用户真机实测） | 课程播放器同样把分片喂给浏览器 MSE，属第五节那套机制的正常适用面，不依赖任何站点名单。**证据来源：维护者在自有课程上的真机实测，本仓库未复测**（没有可复现的公开样片）；某门课若只能在 App 内播放、或走真 DRM，仍先用第五节那两行判据自测。机制见下方简述。 |
 | **哔哩哔哩**（www.bilibili.com） | ✅ 完整捕获 + 合轨（自动化 e2e 验收） | DASH fMP4，常见 H.264 + AAC。多 P 视频有换片检测与时长冻结，进入下一 P 的分片不会混进成品。 |
 | **YouTube**（www.youtube.com） | ✅ 完整捕获 + 合轨为可播放 MP4（v1.5.1 起） | 实测普通视频无 DRM（`mediaKeys=false`），明文分片能收到。YouTube 是**混合封装**：视频轨 fMP4（AV1 / H.264），音频轨 WebM/Opus——音频轨没有 `moov`。v1.5.0 起把 Opus 包原样重封装进 MP4（Opus-in-MP4，**不重编码**），再与视频轨合成一个文件。通俗原理见下方。 |
-| 其他 MSE 站点 | 按三条判据自行判断 | MSE + fMP4 + 明文三条都满足即可抓；面板容器标签会告诉你两轨是不是 fMP4。 |
+| **益企慧**（www.iyiqihui.com 课程） | ✅ 整文件另存 MP4（v1.5.3 起，自动化验收 + 用户真机实测） | 该站不把视频切片，直接把完整 MP4 文件交给播放器。扩展用浏览器下载把整个文件原样另存：不重编码、不掉画质、不用等播放完。实测样片约 75 分钟 / 1080p / 约 378MB。 |
+| 其他站点 | 按播放方式自行判断 | 切片播放：MSE + fMP4 + 明文三条都满足即可抓；完整 MP4 文件直接播：面板显示「直链 MP4（整文件另存）」即可整文件另存。 |
 
 ### YouTube 是怎么抓下来的（通俗版）
 
@@ -150,6 +156,12 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 2. **两条轨封装不一样，多做一道搬运。** 视频轨是 MP4（AV1 或 H.264），音频轨却是 WebM（Opus）；WebM 里没有 MP4 那种目录结构，直接拼会失败。所以保存时插件把音频那一包包 Opus **原样搬进 MP4 的壳**（Opus-in-MP4，一个采样都没重编码），再跟视频轨合成一个文件。
 3. **要全片就 16 倍速跑一遍。** 点「加速抓全片」，插件把播放速度提到 16×，播放器为了跟上就得连续取分片，插件顺势收全。只有播放头**真的**卡住 1.5 秒不动时，才把播放头往回挪一点，避免打断播放器手里正在处理的碎片。
 4. **收齐了没有，如实说。** 面板按「已覆盖到第几秒 + 有几处断档」算账，不完整就明说，还能一键补抓缺口。音频轨的起点按整块 Cluster 记（YouTube 实测约 10 秒一块），所以音频的覆盖数字比视频粗一些，这是估算粒度，不是缺了一段。
+
+### 小鹅通课程为什么也能抓（一句话版）
+
+小鹅通的网页播放器走的是和得到、B 站同一条路：片子被切片，由播放器自己解密，再一块块喂给浏览器的 MSE。插件守的就是最后这道门，收的是**马上要上屏的明文**——不需要先拿到播放列表，不用管分片地址有没有签名或时效，也就不会踩上「下回来的其实是密文」那个坑。
+
+前提没变：浏览器里能正常播放，并且没有真 DRM（`video.mediaKeys` 为空）。只能在 App 内播放的课、以及走 Widevine 的课，插件抓不到，也不去破。
 
 ---
 
@@ -190,7 +202,7 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 
 ## 九、已知限制（说在前面，不让你白折腾）
 
-- **只支持 MSE 播放的视频**。页面里直接写 `<video src="xxx.mp4">` 的直链源，抓不到。
+- **不再只限「切片播放」**。v1.5.3 起也支持把**完整 MP4 文件**直接交给播放器的网站（例如益企慧）：用浏览器下载整文件原样另存，不用收碎片。切片播放（MSE）的视频仍走碎片抓取 + 合轨。抓不到的：真 DRM 内容（见下条），以及播放器既不走 MSE、也不暴露完整视频文件地址的页面。
 - **视频轨必须是碎片化 MP4（fMP4）**（分片里有 `moov`/`moof`/`mdat`）。HLS 的 `.ts` 分片、WebM/Matroska **视频**轨合不了轨；**音频**轨是 WebM/Opus 时自 v1.5.0 起会自动重封装进 MP4（YouTube 就靠这条）。v1.4.0 起：面板直接标明每轨容器（fMP4 / WebM / 未知封装）；视频轨确认为 WebM 时**禁用保存按钮**并给出明确原因，加速也会被同一闸门拦下（不再空转），报错不再是误导性的「找不到 moov」。
 - **MP4 里的 Opus 不是所有播放器都认**：YouTube 成品音频是 Opus（不重编码，音质无损），VLC / PotPlayer / mpv / ffmpeg / 浏览器都正常；QuickTime 等可能没声音，换播放器即可，文件没坏。
 - **抓取期间禁止自动连播**（v1.4.0）：有分片且未保存时，插件拦截 `ended` 事件并在片尾前 0.35 秒主动暂停，防止自动跳到列表下一个视频把分片混进成品；保存完成后放行连播。手动翻页/跳转不拦。
@@ -321,6 +333,8 @@ It captures the **browser's playback mechanism**, not a site's private API. Whet
 
 All three met → it generally works.
 
+**Since v1.5.3 one more category works**: some sites don't slice the video at all — they hand a **complete MP4 file** straight to the player (e.g. Yiqihui course videos). For those, no fragment collection is needed: the extension **saves the whole file as-is** through the browser's own download. Same picture and sound as the original, no need to wait for playback to finish, and no gaps to worry about.
+
 **3. Honestly tells you whether it's complete**
 Many tools just shout "download complete" while the file is missing three minutes. FluxVideoDL's panel has a **"coverage / gaps"** line: per-track covered seconds and gap count, updated live. Only when coverage reaches the end with zero gaps does it report complete. **Incomplete is reported as incomplete**, and one-click "re-capture gaps" fills only the missing part.
 
@@ -385,18 +399,22 @@ const v = document.querySelector('video'); [v.currentSrc.startsWith('blob:'), v.
 
 Both correct → FluxVideoDL generally works. Then check the panel container labels: a **fMP4 video track** is what merging needs; a WebM/Opus audio track is re-wrapped to MP4/Opus at save time and does not block saving.
 
+Note: this command only tests the "sliced playback" category. A `false` first value does not mean unsupported — **since v1.5.3, sites that play a complete MP4 file directly can also be saved whole**. The easiest check is the extension panel itself: a direct-link MP4 (whole-file save) notice → whole-file save; track/fragment info → fragment capture; "video/audio tracks not detected" → the site is not supported yet.
+
 ---
 
 ## 6. Platform examples (tested)
 
-No "supported sites list" is maintained — capturability depends only on the mechanism (Section 5). Examples with first-hand evidence:
+No "supported sites list" is maintained — whether a video can be saved depends only on how the site plays it (Section 5): sliced playback is collected and merged; a complete MP4 file played directly is saved whole. Examples with first-hand evidence:
 
 | Platform | Tested result | Notes |
 |---|---|---|
 | **Dedao** (aiquan.dedao.cn courses) | ✅ Full capture + merged into playable MP4 | Courses use Volcano Engine VOD DASH (fMP4) with a **private encrypted container at the CDN layer**: traditional m3u8 sniffing downloads produce garbled video. FluxVideoDL takes the player-decrypted plaintext; output plays normally — both anonymous preview and logged-in full video passed complete ffmpeg decode verification (rc=0). |
+| **Xiaoe-Tech courses** (小鹅通, H5 player after sign-in) | ✅ Full capture + merged into playable MP4 (maintainer's real-course test) | The course player also feeds fragments into the browser's MSE — the ordinary reach of the Section 5 mechanism, independent of any site list. **Evidence: the maintainer's own test on a real course; not re-tested in this repository** (no reproducible public sample). A course that only plays inside its app, or uses real DRM, still needs the two-line check in Section 5 first. Mechanism note below. |
 | **Bilibili** (www.bilibili.com) | ✅ Full capture + merge (automated e2e acceptance) | DASH fMP4, commonly H.264 + AAC. Multi-part videos have part-switch detection and duration freezing; next-part fragments don't contaminate the output. |
 | **YouTube** (www.youtube.com) | ✅ Full capture + merged into playable MP4 (since v1.5.1) | Tested ordinary videos have no DRM (`mediaKeys=false`) and plaintext fragments are collected. YouTube uses **mixed containers**: video fMP4 (AV1 / H.264), audio WebM/Opus — the audio track has no `moov`. Since v1.5.0 the Opus packets are re-wrapped into MP4 as-is (Opus-in-MP4, **no re-encoding**), then muxed with the video track. Plain-language walkthrough below. |
-| Other MSE sites | Judge by the three conditions | MSE + fMP4 + plaintext → capturable; the panel's container labels tell you whether both tracks are fMP4. |
+| **Yiqihui** (www.iyiqihui.com courses) | ✅ Whole-file save as MP4 (since v1.5.3, automated acceptance + maintainer's real-device test) | The site hands a complete MP4 file straight to the player (no slicing). The extension saves the whole file as-is via the browser download: no re-encoding, no quality loss, no need to wait for playback to finish. Test sample: ~75 min, 1080p, ~378 MB. |
+| Other sites | Judge by the playback style | Sliced playback: MSE + fMP4 + plaintext → capturable. Complete MP4 file played directly: the panel's direct-link notice → whole-file save. |
 
 ### How YouTube capture works (plain language)
 
@@ -404,6 +422,12 @@ No "supported sites list" is maintained — capturability depends only on the me
 2. **Two tracks, two containers, one extra move.** The video track is MP4 (AV1 or H.264) while the audio track is WebM (Opus); WebM lacks the MP4 directory structure, so plain concatenation fails. At save time the extension moves each Opus packet **into an MP4 shell unchanged** (Opus-in-MP4, not a single sample re-encoded), then muxes it with the video track into one file.
 3. **For the whole thing, run at 16x.** Turbo capture sets playback to 16x so the player keeps requesting fragments and the extension collects them all. Only when the playhead is **truly** stuck for 1.5 s does it nudge back slightly, to avoid interrupting the fragment the player is handling.
 4. **Report completeness honestly.** The panel tracks "covered up to second N, with M gaps" and says so when incomplete, with one-click gap re-capture. Audio start points are recorded per Cluster (about 10 s each on YouTube), so the audio coverage figure is coarser than video — that is estimate granularity, not a missing section.
+
+### Why Xiaoe-Tech courses work too (short version)
+
+Xiaoe-Tech's web player takes the same route as Dedao and Bilibili: the video is sliced, decrypted by the player itself, then handed chunk by chunk to the browser's MSE. FluxVideoDL hooks that last doorway and collects the **plaintext about to be displayed** — it never needs the playlist, never deals with signed or time-limited segment URLs, and therefore never hits the "what I downloaded is ciphertext" trap.
+
+The preconditions are unchanged: it must play in the browser, and there must be no real DRM (`video.mediaKeys` empty). Courses that only play inside their app, or that use Widevine, are out of reach — and are not attempted.
 
 ---
 
@@ -444,7 +468,7 @@ Honest notes:
 
 ## 9. Known limitations (stated upfront so you don't waste time)
 
-- **MSE-played videos only.** Direct `<video src="xxx.mp4">` sources can't be captured.
+- **No longer MSE-only.** Since v1.5.3, sites that hand a **complete MP4 file** straight to the player (e.g. Yiqihui) are saved whole via the browser download — no fragment collection needed. Sliced (MSE) playback still uses fragment capture + merging. Still out of reach: real DRM content (below), and pages whose player neither uses MSE nor exposes a complete video file URL.
 - **The video track must be fragmented MP4 (fMP4)** (fragments contain `moov`/`moof`/`mdat`). HLS `.ts` fragments and WebM/Matroska **video** tracks cannot be merged; a WebM/Opus **audio** track is automatically re-wrapped into MP4 since v1.5.0 (that is what makes YouTube work). Since v1.4.0: the panel labels each track container (fMP4 / WebM / unknown); a confirmed WebM video track **disables saving** with a clear reason, the same gate blocks turbo (no idle spinning), and the error is no longer the misleading "moov not found".
 - **Opus in MP4 is not universal**: YouTube output audio is Opus (no re-encoding, no quality loss); VLC / PotPlayer / mpv / ffmpeg / browsers are fine, while QuickTime and a few others may stay silent — switch player, the file is not broken.
 - **Auto-play blocked during capture** (v1.4.0): while fragments exist and aren't saved, the extension intercepts the `ended` event and proactively pauses 0.35 s before the end, preventing auto-advance to the next list video from contaminating the output; after saving, auto-play is allowed. Manual navigation isn't blocked.
